@@ -28,6 +28,7 @@ struct SearchPalette: View {
             .init(title: "Go to All Inboxes", icon: "tray.2", shortcut: "G I") { store.mailbox = .allInboxes },
             .init(title: "Go to To Reply", icon: "arrowshape.turn.up.left", shortcut: "G R") { store.mailbox = .toReply },
             .init(title: "Go to Snoozed", icon: "clock", shortcut: "G S") { store.mailbox = .snoozed },
+            .init(title: "Go to Subscriptions", icon: "newspaper") { store.subscriptionsOpen = true },
             .init(title: "Go to Flagged", icon: "flag", shortcut: "G F") { store.mailbox = .flagged },
             .init(title: "Go to Scheduled", icon: "paperplane", shortcut: "") { store.mailbox = .scheduled },
             .init(title: "Check for New Mail", icon: "arrow.clockwise", shortcut: "⇧⌘N") { store.syncAll() },
@@ -53,15 +54,16 @@ struct SearchPalette: View {
     @State private var scope: UUID?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accent) private var accent
+    @Environment(\.accentText) private var accentText
 
     private var scoped: [MessageRecord] { scope.map { id in results.filter { $0.accountId == id } } ?? results }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(.secondary)
-                TextField("Search everything", text: $query)
-                    .textFieldStyle(.plain).font(.system(size: 20))
+                Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted)
+                TextField("Search mail, or run a command", text: $query)
+                    .textFieldStyle(.plain).font(.system(size: 18)).foregroundStyle(Theme.ink)
                     .focused($focused)
                     .onSubmit(runHighlighted)
                     .onKeyPress(.downArrow) { move(1); return .handled }
@@ -69,7 +71,7 @@ struct SearchPalette: View {
                     .onKeyPress(.escape) { store.searchPresented = false; return .handled }
                 if searchingServer { ProgressView().controlSize(.small) }
             }
-            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
+            .padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 11)
             HStack(spacing: 6) {
                 chip(scope == nil ? "All accounts" : (store.account(scope!)?.label ?? ""), active: true) {
                     let ids = store.accounts.map(\.id)
@@ -85,7 +87,7 @@ struct SearchPalette: View {
             }
             .padding(.horizontal, 16).padding(.bottom, 10)
             if !query.isEmpty || true {
-                Divider().opacity(0.5)
+                Rectangle().fill(Theme.hairline).frame(height: 1)
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
@@ -94,10 +96,10 @@ struct SearchPalette: View {
                                 sectionHeader(query.isEmpty ? "Commands" : "Commands")
                                 ForEach(Array(cmds.enumerated()), id: \.element.id) { i, c in
                                     row(index: i) {
-                                        Image(systemName: c.icon).frame(width: 24).foregroundStyle(.secondary)
-                                        Text(c.title).font(.system(size: 14))
+                                        Image(systemName: c.icon).font(.system(size: 13)).frame(width: 24).foregroundStyle(i == highlighted ? Theme.ink2 : Theme.muted)
+                                        Text(c.title).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Theme.ink)
                                         Spacer()
-                                        Text(c.shortcut).font(.system(size: 12)).foregroundStyle(.secondary)
+                                        if !c.shortcut.isEmpty { Kbd(text: c.shortcut) }
                                     } action: { run(c) }
                                     .id(i)
                                 }
@@ -111,21 +113,23 @@ struct SearchPalette: View {
                                         AvatarView(address: m.from, size: 30)
                                         VStack(alignment: .leading, spacing: 2) {
                                             HStack(spacing: 4) {
-                                                Text(m.from.display).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                                                Text("· \(m.subject)").font(.system(size: 14)).lineLimit(1)
+                                                Text(m.from.display).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                                Text("· \(m.subject)").font(.system(size: 13.5)).foregroundStyle(Theme.ink2).lineLimit(1)
                                                 Spacer()
                                                 if !local.contains(where: { $0.id == m.id }) {
-                                                    Text("Found on the server · \(store.account(m.accountId)?.label ?? "") \(m.date.formatted(.dateTime.year()))")
-                                                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                                                    Text("On the server · \(store.account(m.accountId)?.label ?? "") \(m.date.formatted(.dateTime.year()))")
+                                                        .font(.system(size: 11)).foregroundStyle(Theme.faint)
+                                                } else {
+                                                    Text(m.date.listLabel).font(.system(size: 11.5)).foregroundStyle(Theme.faint)
                                                 }
                                             }
-                                            Text(highlight(m.snippet)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                                            Text(highlight(m.snippet)).font(.system(size: 12.5)).foregroundStyle(Theme.muted).lineLimit(1)
                                         }
                                     } action: { open(m) }
                                     .id(i)
                                 }
                             } else if !query.isEmpty && !query.hasPrefix(">") && !searchingServer && commands.isEmpty {
-                                Text("No results").font(.system(size: 14)).foregroundStyle(.secondary).padding(20)
+                                Text("No results").font(.system(size: 13.5)).foregroundStyle(Theme.muted).padding(20)
                             }
                         }
                         .padding(8)
@@ -134,20 +138,31 @@ struct SearchPalette: View {
                     .onChange(of: highlighted) { proxy.scrollTo(highlighted) }
                 }
             }
-            HStack {
-                Text("↑↓ navigate   ↵ open   esc close").font(.system(size: 11.5)).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                HStack(spacing: 5) { Kbd(text: "↑↓"); Text("navigate") }
+                HStack(spacing: 5) { Kbd(text: "↵"); Text("open") }
+                HStack(spacing: 5) { Kbd(text: "esc"); Text("close") }
                 Spacer()
                 if !query.isEmpty && !query.hasPrefix(">") {
                     Text("\(scoped.count) result\(scoped.count == 1 ? "" : "s") · \(scope == nil ? "every account" : store.account(scope!)?.label ?? "")\(remote.isEmpty ? ", on this Mac" : " + server")")
-                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
             }
+            .font(.system(size: 11.5)).foregroundStyle(Theme.faint)
             .padding(.horizontal, 16).padding(.vertical, 9)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
         .frame(width: 600)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke(scheme)))
-        .shadow(color: .black.opacity(0.22), radius: 30, y: 12)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            if scheme == .dark {
+                shape.fill(LinearGradient(colors: [Color(hex: "#18181C"), Color(hex: "#131316")], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3)))
+            } else {
+                shape.fill(Theme.cardFill)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08), lineWidth: 0.5))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.6 : 0.16), radius: 32, y: 14)
         .onAppear { query = store.paletteQuery; store.paletteQuery = ""; focusSearchField() }
         .onChange(of: query) { search() }
         // The text field's editor swallows ↑/↓ on macOS, so the app's key monitor forwards them here.
@@ -158,23 +173,24 @@ struct SearchPalette: View {
 
     private func chip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(active ? accent : .secondary)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(active ? accent.opacity(0.14) : Theme.field(scheme), in: Capsule())
+            Text(title).font(.system(size: 12, weight: .medium))
+                .foregroundStyle(active ? accentText : Theme.ink2)
+                .padding(.horizontal, 10).frame(height: 24)
+                .background(active ? accent.opacity(scheme == .dark ? 0.16 : 0.12) : scheme == .dark ? Color.clear : Theme.tint, in: Capsule())
+                .overlay(Capsule().strokeBorder(active ? .clear : Theme.edge))
         }
         .buttonStyle(.plain)
     }
 
-    /// Yellow highlight on the words being searched for.
+    /// Soft accent wash on the words being searched for.
     private func highlight(_ text: String) -> AttributedString {
         var a = AttributedString(text)
         let words = MailStore.parseSearch(query).text.split(separator: " ").map(String.init).filter { $0.count >= 2 }
         for w in words {
             var search = a.startIndex..<a.endIndex
             while let r = a[search].range(of: w, options: .caseInsensitive) {
-                a[r].backgroundColor = .yellow.opacity(0.45)
-                a[r].foregroundColor = .primary
+                a[r].backgroundColor = accent.opacity(scheme == .dark ? 0.28 : 0.18)
+                a[r].foregroundColor = Theme.ink
                 search = r.upperBound..<a.endIndex
             }
         }
@@ -191,14 +207,18 @@ struct SearchPalette: View {
     private var rowCount: Int { min(commands.count, 6) + min(scoped.count, 60) }
 
     private func sectionHeader(_ s: String) -> some View {
-        Text(s.uppercased()).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 2)
+        Text(s).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.faint).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 3)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func row<C: View>(index: Int, @ViewBuilder content: () -> C, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) { content() }
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(index == highlighted ? accent.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(index == highlighted ? Theme.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    if index == highlighted && scheme == .dark { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.05)) }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -263,6 +283,19 @@ struct SearchPalette: View {
 
     private func open(_ m: MessageRecord) {
         store.searchPresented = false
+        store.subscriptionsOpen = false
         store.focusedThread = store.thread(for: m)
+    }
+}
+
+/// A key cap: "⌘N", "esc", "↵".
+struct Kbd: View {
+    var text: String
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        Text(text).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.muted)
+            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
+            .background(scheme == .dark ? Color.clear : Theme.tint, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(scheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.06)))
     }
 }

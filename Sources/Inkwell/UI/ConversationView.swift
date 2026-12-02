@@ -10,6 +10,8 @@ struct ConversationView: View {
     @Environment(\.accent) private var accent
     @Environment(\.onAccent) private var onAccent
     @Environment(\.accentFill) private var accentFill
+    @Environment(\.accentText) private var accentText
+    @Environment(\.accentDeep) private var accentDeep
     @State private var messages: [MessageRecord] = []
     @State private var parsed: [String: ParsedMessage] = [:]
     @State private var allowRemoteFor: Set<String> = []
@@ -32,13 +34,12 @@ struct ConversationView: View {
     var body: some View {
         Card {
             GeometryReader { geo in
-                let pad: CGFloat = geo.size.width > 760 ? 56 : 28
+                let pad: CGFloat = geo.size.width > 760 ? 40 : 24
                 VStack(spacing: 0) {
-                    toolbar
+                    header
                     ScrollViewReader { proxy in
                         ScrollView {
-                            VStack(alignment: .leading, spacing: 22) {
-                                titleBlock
+                            VStack(alignment: .leading, spacing: 18) {
                                 banners
                                 if let summary, !summaryDismissed { summaryCard(summary) }
                                 if let inv = messages.lazy.compactMap({ parsed[$0.id]?.calendar }).last.flatMap(CalendarInvite.parse),
@@ -50,7 +51,7 @@ struct ConversationView: View {
                                 }
                                 Color.clear.frame(height: 1).id("bottom")
                             }
-                            .padding(.horizontal, pad).padding(.top, 36).padding(.bottom, 16)
+                            .padding(.horizontal, pad).padding(.top, 22).padding(.bottom, 16)
                         }
                         .onChange(of: messages.count) { scrollToLatest(proxy) }
                         .onChange(of: parsed.count) { scrollToLatest(proxy) }
@@ -58,7 +59,7 @@ struct ConversationView: View {
                     }
                     ComposerBar(store: store, thread: thread, recipientName: counterpart.name.split(separator: " ").first.map(String.init) ?? counterpart.display,
                                 suggestions: $suggestions, makeDraft: { quickDraft() })
-                        .padding(.horizontal, pad).padding(.top, 6).padding(.bottom, 28)
+                        .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14)
                 }
             }
         }
@@ -110,87 +111,46 @@ struct ConversationView: View {
         suggestions = (try? await AIService.suggestReplies(bodyItems(), myName: account?.displayName ?? "me")) ?? []
     }
 
-    // MARK: toolbar & title
+    // MARK: header
 
-    private var toolbar: some View {
-        HStack(spacing: 4) {
-            toolButton("Archive", key: "E") { Task { await store.archive([thread]) } }
-            Menu {
-                SnoozeMenu { store.snooze([thread], until: $0) }
-                Divider()
-                Button("Pick Date & Time…") { customSnooze = true }
-            } label: { toolLabel("Snooze", key: "H") }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            toolButton(thread.flagged ? "Unflag" : "Flag", key: "F") { Task { await store.toggleFlag([thread]) } }
-            toolButton("Trash", key: "#") { Task { await store.trash([thread]) } }
-            Menu { moreMenu } label: {
-                Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink2)
-                    .frame(width: 30, height: 28).contentShape(Rectangle())
+    /// Subject as the panel title, account and message count under it, actions on the right.
+    private var header: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(thread.latest.subject.isEmpty ? "(no subject)" : thread.latest.subject)
+                    .font(.system(size: 21, weight: .bold)).tracking(-0.3).foregroundStyle(Theme.ink)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true).lineLimit(3)
+                HStack(spacing: 7) {
+                    if let account, store.accounts.count > 1 { Chip(text: account.label) }
+                    Text(metaLine).font(.system(size: 12)).foregroundStyle(Theme.muted)
+                    if thread.flagged { Image(systemName: "flag.fill").font(.system(size: 10)).foregroundStyle(accent) }
+                }
             }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             Spacer(minLength: 8)
-            HStack(spacing: 2) {
-                segment(.classic)
-                segment(.chat)
+            HStack(spacing: 6) {
+                CircleIconButton(systemImage: "archivebox", help: "Archive (E)", size: 30) { Task { await store.archive([thread]) } }
+                CircleIconButton(systemImage: "trash", help: "Move to Trash (#)", size: 30) { Task { await store.trash([thread]) } }
+                CircleIconButton(systemImage: thread.flagged ? "flag.fill" : "flag", active: thread.flagged, help: thread.flagged ? "Unflag (F)" : "Flag (F)", size: 30) {
+                    Task { await store.toggleFlag([thread]) }
+                }
+                Menu {
+                    SnoozeMenu { store.snooze([thread], until: $0) }
+                    Divider()
+                    Button("Pick Date & Time…") { customSnooze = true }
+                } label: { CircleIconLabel(systemImage: "clock", size: 30) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Snooze (H)")
+                    .accessibilityLabel("Snooze")
+                Menu { moreMenu } label: { CircleIconLabel(systemImage: "ellipsis", size: 30) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("More")
+                    .accessibilityLabel("More actions")
             }
-            .padding(2)
-            .background(Theme.fieldFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .padding(.horizontal, 28).padding(.vertical, 12)
+        .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
-    private func toolLabel(_ title: String, key: String) -> some View {
-        HStack(spacing: 4) {
-            Text(title).foregroundStyle(Theme.ink2)
-            Text(key).foregroundStyle(Theme.faint)
-        }
-        .font(.system(size: 12.5))
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .contentShape(Rectangle())
-    }
-
-    private func toolButton(_ title: String, key: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { toolLabel(title, key: key) }.buttonStyle(HoverPlainStyle())
-    }
-
-    private func segment(_ v: ConversationStyle) -> some View {
-        let sel = style == v
-        return Button { withAnimation(.snappy) { setStyle(v) } } label: {
-            Text(v.label).font(.system(size: 12, weight: sel ? .semibold : .regular))
-                .foregroundStyle(sel ? Theme.ink : Theme.muted)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background {
-                    if sel {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.raised)
-                            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.08), radius: 1, y: 1)
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(thread.latest.subject.isEmpty ? "(no subject)" : thread.latest.subject)
-                .font(.system(size: 28, weight: .bold)).tracking(-0.56).foregroundStyle(Theme.ink)
-                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                if let account {
-                    Text(account.label).font(.system(size: 11, weight: .semibold)).foregroundStyle(account.color)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(account.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                }
-                Text(metaLine).font(.system(size: 12)).foregroundStyle(Theme.faint)
-            }
-        }
-    }
-
     private var metaLine: String {
-        var parts = [messages.count == 1 ? "1 message" : "\(max(messages.count, thread.count)) messages"]
-        if thread.flagged { parts.append("Flagged") }
-        return parts.joined(separator: " · ")
+        messages.count == 1 ? "1 message" : "\(max(messages.count, thread.count)) messages"
     }
 
     private var participants: [EmailAddress] {
@@ -215,7 +175,7 @@ struct ConversationView: View {
         }
         Divider()
         if AIService.isEnabled { Button("Summarize") { summaryDismissed = false; Task { await summarize() } } }
-        Picker("View as", selection: Binding(get: { style }, set: { setStyle($0) })) { ForEach(ConversationStyle.allCases) { Text($0.label).tag($0) } }
+        Picker("View as", selection: Binding(get: { style }, set: { v in withAnimation(.snappy) { setStyle(v) } })) { ForEach(ConversationStyle.allCases) { Text($0.label).tag($0) } }
         if let m = messages.last {
             Button("Print…") { if let p = parsed[m.id] { Printer.print(m, p) } }
             Button("Save as .eml…") { saveRaw(m) }
@@ -251,16 +211,17 @@ struct ConversationView: View {
         let blocked = cleaned.filter { !remoteAllowed($0.0) && $0.1.hasRemoteImages }.map(\.0)
         let trackers = cleaned.reduce(0) { $0 + $1.1.trackersRemoved }
         if !blocked.isEmpty && !isSpamFolder {
-            HStack(spacing: 10) {
-                Image(systemName: "eye.slash").foregroundStyle(.secondary)
-                Text("Images hidden" + (trackers > 0 ? " · \(trackers) tracker\(trackers == 1 ? "" : "s") removed" : "")).font(.system(size: 13)).foregroundStyle(.secondary)
-                Spacer()
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.shield").font(.system(size: 12, weight: .medium)).foregroundStyle(accentText)
+                Text("Images blocked" + (trackers > 0 ? " · \(trackers) tracker\(trackers == 1 ? "" : "s") removed" : "")).font(.system(size: 12.5)).foregroundStyle(Theme.muted)
+                Spacer(minLength: 8)
                 Button("Load images") { loadImages() }.keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Always from sender") { if let m = blocked.last { store.allowImages(from: m.from.email) }; loadImages() }
             }
-            .buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(accent)
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Theme.field(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .buttonStyle(.plain).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(accentText)
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(scheme == .dark ? Color.clear : Theme.fieldFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(scheme == .dark ? Theme.hairline : .clear))
         }
         if let aiError { Text(aiError).font(.caption).foregroundStyle(.secondary) }
         if summarizing && summary == nil {
@@ -291,7 +252,8 @@ struct ConversationView: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.fieldFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(scheme == .dark ? Color.clear : Theme.fieldFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(scheme == .dark ? Theme.hairline : .clear))
     }
 
     // MARK: chat style
@@ -302,52 +264,84 @@ struct ConversationView: View {
         let mine = m.isFromMe
         let designed = p.map { !$0.html.isEmpty && Privacy.isDesignedCached($0.html) } ?? false
         let hasQuoted = p.map { HTMLText.stripQuoted($0.plainText).count < $0.plainText.trimmingCharacters(in: .whitespacesAndNewlines).count - 20 } ?? false
-        VStack(alignment: mine ? .trailing : .leading, spacing: 6) {
-            Group {
-                if let p {
-                    if designed || showQuoted.contains(m.id) {
-                        HTMLBody(message: m, parsed: p, allowRemote: remoteAllowed(m))
-                            .padding(designed ? 0 : 14)
-                            .frame(maxWidth: 640)
-                            .background(Theme.bubbleIn(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.stroke(scheme)))
-                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    } else {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(chatText(p)).font(.system(size: 13.5)).lineSpacing(2).textSelection(.enabled)
-                                .foregroundStyle(mine ? AnyShapeStyle(onAccent) : AnyShapeStyle(.primary))
-                            if !p.visibleAttachments.isEmpty { attachments(p.visibleAttachments, onDark: mine) }
+        let continuation = isContinuation(m)
+        let code = mine ? nil : p.flatMap { m.category == .promos ? nil : Classifier.oneTimeCode(subject: m.subject, text: $0.plainText) }
+        HStack(alignment: .top, spacing: 10) {
+            if !mine {
+                // One avatar per run of messages from the same sender.
+                Group { if continuation { Color.clear } else { AvatarView(address: m.from, size: 28) } }
+                    .frame(width: 28, height: 28).padding(.top, 19)
+            }
+            VStack(alignment: mine ? .trailing : .leading, spacing: 5) {
+                if !continuation {
+                    Menu { messageMenu(m) } label: {
+                        HStack(spacing: 4) {
+                            Text(mine ? "You" : m.from.display).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.ink2)
+                            Text("· " + shortTime(m) + (mine ? "" : " · to \(recipientLabel(m))")).font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                            if mine { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(accentText) }
+                            else { Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .semibold)).foregroundStyle(Theme.muted) }
                         }
-                        .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(mine ? AnyShapeStyle(accentFill) : AnyShapeStyle(Theme.bubbleIn(scheme)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(mine ? .clear : Theme.stroke(scheme)))
+                        .padding(.horizontal, 4)
                     }
-                } else {
-                    Text(m.snippet.isEmpty ? "Loading…" : m.snippet).font(.system(size: 13.5)).foregroundStyle(.secondary)
-                        .padding(.horizontal, 18).padding(.vertical, 13)
-                        .background(Theme.bubbleIn(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .help(m.date.formatted(date: .complete, time: .shortened))
+                }
+                Group {
+                    if let p {
+                        if designed || showQuoted.contains(m.id) {
+                            HTMLBody(message: m, parsed: p, allowRemote: remoteAllowed(m))
+                                .padding(designed ? 0 : 14)
+                                .frame(maxWidth: 640)
+                                .background(Theme.bubbleIn(scheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke(scheme)))
+                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        } else {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(chatText(p)).font(.system(size: 13.5)).lineSpacing(2).textSelection(.enabled)
+                                    .foregroundStyle(mine ? AnyShapeStyle(Color.white) : AnyShapeStyle(Theme.ink))
+                                if !p.visibleAttachments.filter { !$0.mimeType.hasPrefix("text/calendar") && !$0.filename.lowercased().hasSuffix(".ics") }.isEmpty { attachments(p.visibleAttachments.filter { !$0.mimeType.hasPrefix("text/calendar") && !$0.filename.lowercased().hasSuffix(".ics") }, onDark: mine) }
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .background(mine ? AnyShapeStyle(accentDeep) : AnyShapeStyle(Theme.bubbleIn(scheme)), in: BubbleShape(mine: mine))
+                            .overlay(BubbleShape(mine: mine).stroke(mine ? Color.white.opacity(scheme == .dark ? 0.08 : 0) : scheme == .dark ? Color.white.opacity(0.045) : .clear))
+                        }
+                    } else {
+                        Text(m.snippet.isEmpty ? "Loading…" : m.snippet).font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .background(Theme.bubbleIn(scheme), in: BubbleShape(mine: mine))
+                    }
+                }
+                .frame(maxWidth: 560, alignment: mine ? .trailing : .leading)
+                .contextMenu { messageMenu(m) }
+                if let code { CodeCard(code: code, store: store) }
+                if hasQuoted && !designed {
+                    Button { showQuoted.formSymmetricDifference([m.id]) } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
+                            .padding(.horizontal, 10).padding(.vertical, 3)
+                            .overlay(Capsule().strokeBorder(Theme.stroke(scheme), lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain).help("Show quoted text").accessibilityLabel(showQuoted.contains(m.id) ? "Hide quoted text" : "Show quoted text")
                 }
             }
-            .frame(maxWidth: 560, alignment: mine ? .trailing : .leading)
-            .contextMenu { messageMenu(m) }
-            if hasQuoted && !designed {
-                Button { showQuoted.formSymmetricDifference([m.id]) } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
-                        .padding(.horizontal, 10).padding(.vertical, 3)
-                        .overlay(Capsule().strokeBorder(Theme.stroke(scheme), lineWidth: 1.5))
-                }.buttonStyle(.plain).help("Show quoted text")
-            }
-            Menu { messageMenu(m) } label: {
-                HStack(spacing: 4) {
-                    Text(timeLabel(m) + (mine ? "" : " · to \(recipientLabel(m))"))
-                    if mine { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(accent) }
-                    else { Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)) }
-                }
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        .padding(.top, continuation ? -12 : 0)
+    }
+
+    /// Same sender as the message above, within 30 minutes: no repeated avatar or name line.
+    private func isContinuation(_ m: MessageRecord) -> Bool {
+        guard let i = messages.firstIndex(where: { $0.id == m.id }), i > 0 else { return false }
+        let prev = messages[i - 1]
+        let same = prev.isFromMe == m.isFromMe && prev.from.email.lowercased() == m.from.email.lowercased()
+        return same && m.date.timeIntervalSince(prev.date) < 1800
+    }
+
+    private func shortTime(_ m: MessageRecord) -> String {
+        let cal = Calendar.current
+        if Date().timeIntervalSince(m.date) < 90 { return "Just now" }
+        if cal.isDateInToday(m.date) { return m.date.formatted(date: .omitted, time: .shortened) }
+        if cal.isDateInYesterday(m.date) { return "Yesterday " + m.date.formatted(date: .omitted, time: .shortened) }
+        return m.date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
     }
 
     private func timeLabel(_ m: MessageRecord) -> String {
@@ -413,7 +407,7 @@ struct ConversationView: View {
             if expanded, let p = parsed[m.id] {
                 VStack(alignment: .leading, spacing: 14) {
                     HTMLBody(message: m, parsed: p, allowRemote: remoteAllowed(m))
-                    if !p.visibleAttachments.isEmpty { attachments(p.visibleAttachments, onDark: false) }
+                    if !p.visibleAttachments.filter { !$0.mimeType.hasPrefix("text/calendar") && !$0.filename.lowercased().hasSuffix(".ics") }.isEmpty { attachments(p.visibleAttachments.filter { !$0.mimeType.hasPrefix("text/calendar") && !$0.filename.lowercased().hasSuffix(".ics") }, onDark: false) }
                 }
                 .padding(.leading, 50)
             }
@@ -451,10 +445,11 @@ struct ConversationView: View {
                             Image(nsImage: img).resizable().aspectRatio(contentMode: .fill).frame(width: 34, height: 40).clipShape(RoundedRectangle(cornerRadius: 5))
                         } else {
                             let ext = (a.filename as NSString).pathExtension.uppercased()
-                            Text(ext.isEmpty ? "FILE" : String(ext.prefix(4))).font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Color(hex: "#A33A2E"))
-                                .frame(width: 34, height: 40)
-                                .background(Color(hex: "#F6E2E0").opacity(scheme == .dark ? 0.25 : 1), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            Text(ext.isEmpty ? "FILE" : String(ext.prefix(4))).font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(onDark ? AnyShapeStyle(onAccent) : AnyShapeStyle(Theme.ink2))
+                                .frame(width: 32, height: 38)
+                                .background(onDark ? onAccent.opacity(0.15) : scheme == .dark ? Color.clear : Theme.tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(scheme == .dark && !onDark ? Color.white.opacity(0.08) : .clear))
                         }
                         VStack(alignment: .leading, spacing: 0) {
                             Text(a.filename).font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -465,8 +460,8 @@ struct ConversationView: View {
                     }
                     .padding(.leading, 10).padding(.trailing, 14).padding(.vertical, 10)
                     .foregroundStyle(onDark ? AnyShapeStyle(onAccent) : AnyShapeStyle(Theme.ink))
-                    .background(onDark ? onAccent.opacity(0.18) : Theme.cardFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(onDark ? .clear : Theme.hairline))
+                    .background(onDark ? onAccent.opacity(0.18) : scheme == .dark ? Theme.fieldFill : Theme.cardFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(onDark ? .clear : scheme == .dark ? Theme.hairline : Theme.pillStroke))
                     .contentShape(Rectangle())
                     .onTapGesture { quickLookURL = tempFile(a) }
                     .contextMenu {
@@ -511,7 +506,7 @@ struct ConversationView: View {
     }
 }
 
-/// The floating "Message …" bar under a conversation.
+/// Suggested replies and the reply box, docked at the bottom of the conversation panel.
 struct ComposerBar: View {
     var store: MailStore
     var thread: ThreadSummary
@@ -535,11 +530,12 @@ struct ComposerBar: View {
         VStack(alignment: .leading, spacing: 10) {
             if !suggestions.isEmpty && text.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles").font(.system(size: 11, weight: .medium)).foregroundStyle(accent).padding(.leading, 6)
                         ForEach(suggestions, id: \.self) { s in
                             Button { text = s; focused = true } label: {
-                                Text(s).lineLimit(1).font(.system(size: 12)).foregroundStyle(accent)
-                                    .padding(.horizontal, 11).padding(.vertical, 5)
+                                Text(s).lineLimit(1).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.ink2)
+                                    .padding(.horizontal, 11).frame(height: 26)
                                     .background(Theme.pillFill, in: Capsule())
                                     .overlay(Capsule().strokeBorder(Theme.pillStroke))
                             }.buttonStyle(.plain)
@@ -547,31 +543,33 @@ struct ComposerBar: View {
                     }
                 }
             }
-            if !files.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(files, id: \.self) { u in
-                        HStack(spacing: 4) {
-                            Text(u.lastPathComponent).font(.system(size: 12)).lineLimit(1)
-                            Button { files.removeAll { $0 == u } } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
+            VStack(alignment: .leading, spacing: 6) {
+                if !files.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(files, id: \.self) { u in
+                            HStack(spacing: 4) {
+                                Image(systemName: "paperclip").font(.system(size: 10))
+                                Text(u.lastPathComponent).font(.system(size: 12)).lineLimit(1)
+                                Button { files.removeAll { $0 == u } } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
+                            }
+                            .foregroundStyle(Theme.ink2)
+                            .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.tint2, in: Capsule())
                         }
-                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.fieldFill, in: Capsule())
                     }
                 }
-            }
-            HStack(alignment: .bottom, spacing: 12) {
                 TextField("Reply to \(recipientName)…", text: $text, axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: 13.5))
                     .lineLimit(1...10)
                     .focused($focused)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 4).padding(.horizontal, 4)
+                    .frame(minHeight: 30, alignment: .topLeading)
                     .onKeyPress(.return, phases: .down) { press in
                         if press.modifiers.contains(.command) { send(); return .handled }
                         return .ignored
                     }
-                HStack(spacing: 10) {
-                    Button { pickFiles() } label: { icon("paperclip") }.buttonStyle(.plain).help("Attach files")
-                    Button { expand() } label: { Text("Aa").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.faint).frame(height: 28) }
-                        .buttonStyle(.plain).help("Open full composer (formatting, Cc/Bcc)")
+                HStack(spacing: 2) {
+                    Button { pickFiles() } label: { icon("paperclip") }.buttonStyle(.plain).help("Attach files").accessibilityLabel("Attach files")
+                    Button { expand() } label: { icon("textformat") }.buttonStyle(.plain).help("Open full composer (formatting, Cc/Bcc)").accessibilityLabel("Open full composer")
                     Menu {
                         ForEach([SnoozeChoice.laterToday, .thisEvening, .tomorrow, .nextWeek]) { c in
                             Button("Send \(c.label) — \(c.subtitle)") { send(at: c.date) }
@@ -580,6 +578,8 @@ struct ComposerBar: View {
                         Button("Pick Date & Time…") { customSendAt = true }
                     } label: { icon("clock") }
                         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Send later")
+                        .accessibilityLabel("Send later")
+                    Spacer(minLength: 8)
                     if let a = fromAccount, store.accounts.count > 1 || !a.aliases.isEmpty {
                         Menu {
                             ForEach(store.accounts) { acct in
@@ -587,24 +587,34 @@ struct ComposerBar: View {
                                 ForEach(acct.aliases) { al in Button("\(acct.label) <\(al.email)>") { fromOverride = (acct.id, al.email) } }
                             }
                         } label: {
-                            Text(a.label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).frame(height: 28)
+                            HStack(spacing: 6) {
+                                Text(String(a.label.prefix(1)).uppercased()).font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.ink2)
+                                    .frame(width: 16, height: 16)
+                                    .background(scheme == .dark ? Color.clear : Theme.tint2, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.edge))
+                                Text(a.label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.ink2)
+                            }
+                            .padding(.leading, 5).padding(.trailing, 9).frame(height: 26)
+                            .background(Theme.pillFill, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.pillStroke))
                         }
                         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Send from")
+                        .accessibilityLabel("Send from \(a.label)")
                     }
-                    Text("⌘↩").font(.system(size: 12)).foregroundStyle(Theme.faint)
+                    Text("⌘↩").font(.system(size: 11)).foregroundStyle(Theme.faint).padding(.horizontal, 6)
                     Button { send() } label: {
-                        Text("Send").font(.system(size: 13, weight: .semibold)).foregroundStyle(onAccent)
-                            .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(accentFill.opacity(canSend ? 1 : 0.45), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).foregroundStyle(onAccent)
+                            .frame(width: 30, height: 30)
+                            .background(accentFill.opacity(canSend ? 1 : 0.4), in: Circle())
+                            .shadow(color: scheme == .dark && canSend ? accent.opacity(0.35) : .clear, radius: 6, y: 2)
                     }
-                    .buttonStyle(.plain).disabled(!canSend)
+                    .buttonStyle(.plain).disabled(!canSend).help("Send (⌘↩)").accessibilityLabel("Send")
                     .keyboardShortcut(.return, modifiers: .command)
                 }
             }
-            .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 12)
-            .background(Theme.composerFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.composerStroke))
-            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.06), radius: 8, y: 4)
+            .padding(.leading, 10).padding(.trailing, 8).padding(.top, 8).padding(.bottom, 8)
+            .background(Theme.composerFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? accent.opacity(0.45) : Theme.composerStroke))
             .contentShape(Rectangle())
             .onTapGesture { focused = true }
         }
@@ -614,16 +624,8 @@ struct ComposerBar: View {
     }
 
     private func icon(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 13)).foregroundStyle(Theme.faint).frame(height: 28).contentShape(Rectangle())
-    }
-
-    private func circle(_ icon: String) -> some View {
-        Image(systemName: icon).font(.system(size: 12, weight: .medium)).foregroundStyle(.primary.opacity(0.75))
-            .frame(width: 28, height: 28).background(Theme.field(scheme), in: Circle()).overlay(Circle().strokeBorder(Theme.stroke(scheme)))
-    }
-    private func textLabel(_ t: String) -> some View {
-        Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(.primary.opacity(0.75))
-            .frame(width: 28, height: 28).background(Theme.field(scheme), in: Circle()).overlay(Circle().strokeBorder(Theme.stroke(scheme)))
+        Image(systemName: name).font(.system(size: 13)).foregroundStyle(Theme.muted)
+            .frame(width: 28, height: 28).contentShape(Rectangle())
     }
 
     private func draft() -> OutgoingDraft? {
@@ -655,6 +657,57 @@ struct ComposerBar: View {
     }
 }
 
+/// Sign-in code from a message, large, with a Copy button.
+struct CodeCard: View {
+    var code: String
+    var store: MailStore
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accentFill) private var accentFill
+    @Environment(\.onAccent) private var onAccent
+    @Environment(\.accent) private var accent
+    var body: some View {
+        let copied = store.copiedCodes.contains(code)
+        HStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Sign-in code").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
+                Text(ThreadRow.grouped(code)).font(.system(size: 26, weight: .semibold, design: .monospaced)).tracking(2)
+                    .foregroundStyle(Theme.ink).textSelection(.enabled)
+            }
+            Spacer(minLength: 12)
+            Button {
+                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(code, forType: .string)
+                Sounds.play(.copy)
+                store.copiedCodes.insert(code)
+            } label: {
+                Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(onAccent)
+                    .padding(.horizontal, 13).frame(height: 30)
+                    .background(accentFill, in: Capsule())
+                    .shadow(color: scheme == .dark ? accent.opacity(0.35) : .clear, radius: 6, y: 2)
+            }
+            .buttonStyle(.plain).keyboardShortcut("c", modifiers: [.command, .shift]).help("Copy code (⇧⌘C)")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .frame(maxWidth: 360)
+        .background(scheme == .dark ? Theme.fieldFill : Theme.cardFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(scheme == .dark ? Theme.hairline : Theme.pillStroke))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Sign-in code \(code.map(String.init).joined(separator: " "))")
+    }
+}
+
+/// Chat bubble: rounded, with a tighter corner on the sender's side.
+struct BubbleShape: InsettableShape {
+    var mine: Bool
+    var inset: CGFloat = 0
+    func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: inset, dy: inset)
+        let big: CGFloat = 18, small: CGFloat = 6
+        return Path(roundedRect: r, cornerRadii: RectangleCornerRadii(topLeading: big, bottomLeading: mine ? big : small, bottomTrailing: mine ? small : big, topTrailing: big), style: .continuous)
+    }
+    func inset(by amount: CGFloat) -> BubbleShape { var b = self; b.inset += amount; return b }
+}
+
 /// HTML body with privacy cleaning applied.
 struct HTMLBody: View {
     var message: MessageRecord
@@ -682,45 +735,64 @@ struct InviteCard: View {
     var store: MailStore
     @State private var added = false
     @State private var responded: CalendarInvite.Response?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accent) private var accent
+    @Environment(\.accentText) private var accentText
+    @Environment(\.accentFill) private var accentFill
+    @Environment(\.onAccent) private var onAccent
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            VStack(spacing: 0) {
-                Text(invite.start?.formatted(.dateTime.month(.abbreviated)) ?? "").font(.caption2.weight(.bold)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).padding(.vertical, 2).background(.red)
-                Text(invite.start?.formatted(.dateTime.day()) ?? "?").font(.title2.weight(.semibold)).padding(.vertical, 4)
+            VStack(spacing: 1) {
+                Text(invite.start?.formatted(.dateTime.month(.abbreviated)).uppercased() ?? "").font(.system(size: 10, weight: .bold)).foregroundStyle(accentText)
+                Text(invite.start?.formatted(.dateTime.day()) ?? "?").font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.ink)
             }
-            .frame(width: 52).background(.background, in: RoundedRectangle(cornerRadius: 8)).clipShape(RoundedRectangle(cornerRadius: 8))
+            .frame(width: 50, height: 54)
+            .background(scheme == .dark ? Color.clear : Theme.cardFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(scheme == .dark ? Color.white.opacity(0.09) : Theme.pillStroke))
             VStack(alignment: .leading, spacing: 4) {
-                Text(invite.summary).font(.headline)
+                Text(invite.summary).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
                 if let s = invite.start {
                     Text(invite.allDay ? s.formatted(date: .complete, time: .omitted) : "\(s.formatted(date: .abbreviated, time: .shortened)) – \(invite.end?.formatted(date: .omitted, time: .shortened) ?? "")")
-                        .font(.callout)
+                        .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
                 }
-                if !invite.location.isEmpty { Label(invite.location, systemImage: "mappin.and.ellipse").font(.caption).foregroundStyle(.secondary) }
+                if !invite.location.isEmpty { Label(invite.location, systemImage: "mappin.and.ellipse").font(.system(size: 12)).foregroundStyle(Theme.muted) }
                 if !invite.attendees.isEmpty {
                     Text(invite.attendees.prefix(6).map(\.display).joined(separator: ", ") + (invite.attendees.count > 6 ? " +\(invite.attendees.count - 6)" : ""))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        .font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 if invite.method.uppercased() == "REQUEST" {
-                    HStack {
+                    HStack(spacing: 6) {
                         ForEach([CalendarInvite.Response.accepted, .tentative, .declined], id: \.self) { r in
-                            Button(r == .accepted ? "Accept" : r == .tentative ? "Maybe" : "Decline") {
+                            Button {
                                 responded = r
                                 Task { await store.respond(to: invite, message: message, response: r) }
+                            } label: {
+                                Text(r == .accepted ? "Accept" : r == .tentative ? "Maybe" : "Decline")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(responded == r ? onAccent : Theme.ink2)
+                                    .padding(.horizontal, 12).frame(height: 26)
+                                    .background(responded == r ? accentFill : scheme == .dark ? Color.clear : Theme.tint, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(responded == r ? .clear : Theme.edge))
                             }
-                            .buttonStyle(.bordered)
-                            .tint(responded == r ? .accentColor : nil)
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(responded == r ? .isSelected : [])
                         }
-                        Button(added ? "Added" : "Add to Calendar") { addToCalendar() }.disabled(added)
+                        Button { addToCalendar() } label: {
+                            Label(added ? "Added" : "Add to Calendar", systemImage: added ? "checkmark" : "calendar.badge.plus")
+                                .font(.system(size: 12, weight: .semibold)).foregroundStyle(accentText)
+                                .padding(.horizontal, 10).frame(height: 26)
+                        }
+                        .buttonStyle(.plain).disabled(added)
                     }
-                    .controlSize(.small).padding(.top, 4)
+                    .padding(.top, 6)
                 }
             }
             Spacer()
         }
         .padding(14)
-        .background(.blue.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+        .background(scheme == .dark ? Theme.fieldFill : Theme.fieldFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(scheme == .dark ? Theme.hairline : .clear))
     }
 
     private func addToCalendar() {

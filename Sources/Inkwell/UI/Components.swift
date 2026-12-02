@@ -51,8 +51,9 @@ final class AvatarCache {
 struct AvatarView: View {
     var address: EmailAddress
     var size: CGFloat = 34
-    var fallbackColor: Color = .accentColor
     var ring: Color? = nil
+    /// Unread rows draw the monogram a little stronger.
+    var emphasized = false
     @State private var image: NSImage?
     @Environment(\.colorScheme) private var scheme
 
@@ -62,30 +63,20 @@ struct AvatarView: View {
         return parts.compactMap(\.first).map(String.init).joined().uppercased()
     }
 
-    /// Soft tile + darker initials, from the design's pastel set.
-    private static let pastels: [(bg: String, fg: String)] = [
-        ("#D8C4E8", "#5B3A78"), ("#F2DCC8", "#8A4B1C"), ("#CFE0EC", "#2E5873"), ("#E6E2D6", "#5E5640"),
-        ("#F0D6D6", "#7A3434"), ("#D6DCEC", "#3B4A73"), ("#EAD6E6", "#6E3563"), ("#DDE3E8", "#3E4A55"),
-    ]
-    private var pastel: (bg: String, fg: String) {
-        Self.pastels[Self.pastelIndex(address.email)]
-    }
-    /// Unsigned: a signed hash can land on Int.min, and abs(Int.min) traps.
-    nonisolated static func pastelIndex(_ email: String) -> Int {
-        let h = email.lowercased().unicodeScalars.reduce(UInt(0)) { ($0 &* 31) &+ UInt($1.value) }
-        return Int(h % 8)
-    }
-    var color: Color { Color(hex: pastel.fg) }
-
     var body: some View {
         ZStack {
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                     .background(Color.white)
             } else {
-                // Dark mode flips the pair: deep tinted tile, pastel initials.
-                Circle().fill(scheme == .dark ? Color(hex: pastel.fg).opacity(0.45) : Color(hex: pastel.bg))
-                Text(initials).font(.system(size: size * 0.35, weight: .semibold)).foregroundStyle(Color(hex: scheme == .dark ? pastel.bg : pastel.fg))
+                // Neutral monogram: grey disc in light mode, a thin ring in dark mode.
+                if scheme == .dark {
+                    Circle().strokeBorder(Color.white.opacity(emphasized ? 0.17 : 0.11), lineWidth: 1)
+                } else {
+                    Circle().fill(Theme.tint2)
+                }
+                Text(initials).font(.system(size: size * 0.34, weight: .semibold))
+                    .foregroundStyle(scheme == .dark ? (emphasized ? Theme.ink2 : Theme.muted) : (emphasized ? Theme.ink : Theme.ink2))
             }
         }
         .frame(width: ring == nil ? size : size - 7, height: ring == nil ? size : size - 7)
@@ -198,18 +189,42 @@ struct Badge: View {
 struct ToastView: View {
     var toast: Toast
     var onUndo: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accentText) private var accentText
     var body: some View {
-        HStack(spacing: 14) {
-            if toast.isError { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow) }
-            Text(toast.message).font(.callout)
+        HStack(spacing: 12) {
+            if toast.isError { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(.orange) }
+            Text(toast.message).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink)
             if let u = toast.undoTitle {
-                Button(u, action: onUndo).buttonStyle(.plain).font(.callout.weight(.semibold)).foregroundStyle(Color.accentColor)
+                Rectangle().fill(Theme.hairline).frame(width: 1, height: 14)
+                Button(u, action: onUndo).buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(accentText)
                     .keyboardShortcut("z", modifiers: .command)
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 10)
-        .background(.background, in: Capsule())
-        .overlay(Capsule().strokeBorder(.separator.opacity(0.5)))
-        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+        .padding(.horizontal, 16).frame(height: 36)
+        .background(scheme == .dark ? Theme.raised : Theme.cardFill, in: Capsule())
+        .overlay(Capsule().strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), lineWidth: 0.5))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.5 : 0.12), radius: 14, y: 6)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Quiet empty state used inside cards (replaces the system ContentUnavailableView look).
+struct EmptyStateView: View {
+    var title: String
+    var systemImage: String
+    var message: String = ""
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: systemImage).font(.system(size: 28, weight: .light)).foregroundStyle(Theme.faint)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(Theme.tint))
+            Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+            if !message.isEmpty {
+                Text(message).font(.system(size: 12.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: 260)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }

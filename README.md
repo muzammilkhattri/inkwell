@@ -19,31 +19,47 @@
 - 🔐 **Sign-in codes without the hunt.** Codes and magic links pop up below the notch: copy or open them in one click.
 - 🛡️ **Private by default.** Tracking pixels removed, link trackers stripped, remote images blocked until you allow them.
 - 📬 **All your accounts, one inbox.** Gmail, iCloud, Outlook, Yahoo, Fastmail or any IMAP server, side by side.
+- 🧹 **Inbox under control.** A one-line summary of who's waiting on you, hover actions on every email, and a Subscriptions page to unsubscribe in one click.
 - ✨ **Optional AI.** Summaries, suggested replies and rewrites, on-device or with your own key.
 
 ### Sign-in codes and links, straight from the notch
 
-When a verification code or sign-in link arrives, Inkwell shows it below the notch. Copy the code or open the link without opening the email. Codes also get a **Copy** chip right in the inbox.
+When a verification code or sign-in link arrives, Inkwell shows it below the notch. Copy the code or open the link without opening the email. Codes also get a **Copy** chip right in the inbox, and a large code card when you open the email.
 
 <p align="center">
   <img src="screenshots/readme/light-popup-code.png" width="49%" alt="Sign-in code popup">
   <img src="screenshots/readme/light-popup-link.png" width="49%" alt="Sign-in link popup">
 </p>
 
+### Every subscription on one page
+
+See every newsletter and mailing list by volume, how many arrived this month, and when the last one came. Unsubscribe, block or search a sender in one click.
+
+![Subscriptions page](screenshots/readme/light-subscriptions.png)
+
 ### Dark mode
 
 ![Inkwell inbox in dark mode](screenshots/readme/dark-inbox.png)
 
+### Dither background
+
+An optional window background: a slow, dithered drift in your accent colour behind the toolbar and sidebar. Your mail stays on solid panels. It pauses when Inkwell isn't in front, with Reduce Motion, or in Low Power Mode. Turn it on in Settings → General → Window background.
+
+![Inkwell with the Dither background](screenshots/readme/dark-dither.png)
+
 ## Features
 
 ### 📥 Inbox
-- Unified inbox across accounts, with a colour per account and unread counts
+- Unified inbox across accounts, with unread counts per account
 - Smart tabs: **All**, **Primary**, **Updates**, **Promos**, plus an Unread filter
+- Mail grouped by day, with a summary on top: emails to reply to, sign-in codes, invites and unread
+- Hover an email to mark it read, snooze, archive or trash it
 - **To Reply** shows people waiting on you; also Flagged, Snoozed, Awaiting Reply and Scheduled
 - Gmail-style keyboard shortcuts, with optional Vim keys
 
 ### 💬 Reading
 - Chat-style or Classic conversation view, chosen per account
+- Sign-in codes as a large card with a Copy button (⇧⌘C)
 - Calendar invites as cards: Accept, Maybe or Decline, and Add to Calendar
 - Quick reply from the conversation with ⌘↩
 
@@ -60,7 +76,12 @@ When a verification code or sign-in link arrives, Inkwell shows it below the not
 ### 🗂️ Organising
 - Snooze, archive, trash and move, all undoable
 - Rules that run on the server, mute and block
-- One-click unsubscribe and a list of all your subscriptions
+- **Subscriptions** page: every mailing list by volume, with one-click unsubscribe and block
+
+### 🎨 Look and feel
+- Light and dark mode, with an accent colour of your choice for unread marks, selection and Send
+- Solid, Dither, Glass or Clear window background
+- Follows Increase Contrast and Reduce Motion; every icon button has a VoiceOver label
 
 ### 🛡️ Privacy and safety
 - Tracking pixels removed and link trackers stripped
@@ -119,6 +140,8 @@ swift build -c release
 INKWELL_HOME=/tmp/ink-bench .build/release/Inkwell --bench                 # 20k-message synthetic mailbox, times hot paths
 python3 scripts/fake_imap.py 11430 2000 1 0.05 &                           # port, messages, CONDSTORE on/off, latency (s)
 INKWELL_HOME=/tmp/ink-sync INKWELL_INSECURE_LOCAL=1 .build/release/Inkwell --synctest 11430
+python3 scripts/seed_demo.py /tmp/ink-demo                                 # demo mailbox for screenshots
+INKWELL_HOME=/tmp/ink-demo INKWELL_SNAPSHOT=/tmp/shot INKWELL_APPEARANCE=dark .build/release/Inkwell   # renders PNGs, then quits
 ```
 
 `INKWELL_HOME` keeps test data out of your real mailbox. `INKWELL_INSECURE_LOCAL` only allows plaintext connections to 127.0.0.1.

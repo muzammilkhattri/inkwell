@@ -1,79 +1,103 @@
 import SwiftUI
 import AppKit
 
-/// Visual tokens for the card-based "glass" look.
+/// Visual tokens. Neutral light and dark; the accent only marks unread, selection, primary actions
+/// and your own messages. The toolbar and sidebar sit on the window "chrome"; content sits on cards.
 enum Theme {
-    static let cardRadius: CGFloat = 18
+    static let cardRadius: CGFloat = 14
     static let gap: CGFloat = 10
-    static let rowRadius: CGFloat = 8
+    static let rowRadius: CGFloat = 9
+    static let toolbarHeight: CGFloat = 52
 
-    // Graphite (light) / Inky (dark) design tokens. Inky: true-black ground, near-black
-    // cards with a faint edge, white text and one cobalt accent.
-    static let ink = dynamic(light: "#16181D", dark: "#FFFFFF")
-    static let ink2 = dynamic(light: "#3A3D44", dark: "#CFCFD4")      // read rows, toolbar labels
-    static let muted = dynamic(light: "#6B6E76", dark: "#8A8A8F")     // counts, snippets, meta
-    static let faint = dynamic(light: "#8A8D94", dark: "#5E5E63")     // placeholders, read times
-    static let hairline = dynamic(light: "#E4E5E8", dark: "#1C1C1F")
-    static let fieldFill = dynamic(light: "#F5F5F7", dark: "#141416")
-    static let selectedRow = dynamic(light: "#EEEFF1", dark: "#16161A")
-    static let chip = dynamic(light: "#DFE1E5", dark: "#16213A")
-    static let pillFill = dynamic(light: "#FAFAFB", dark: "#0F0F11")
-    static let pillStroke = dynamic(light: "#D8DBE0", dark: "#26262A")
-    /// Raised surfaces on a card or the ground: selected sidebar row, segmented control, file chips.
-    static let raised = dynamic(light: "#FFFFFF", dark: "#1A1A1C")
-    /// Reply box at the bottom of a conversation.
-    static let composerFill = dynamic(light: "#FFFFFF", dark: "#141416")
-    static let composerStroke = dynamic(light: "#E4E5E8", dark: "#26262A")
-    /// The "code" tile in the list (ink on light, cobalt-tinted on dark).
-    static let codeTile = dynamic(light: "#16181D", dark: "#16213A")
-    static let onCodeTile = dynamic(light: "#FFFFFF", dark: "#BFD1FF")
+    // Window chrome (toolbar + sidebar).
+    static let chrome = dynamic(light: "#EDEDF0", dark: "#08080A")
+    static let chromeHover = dynamic(light: "#E3E3E7", dark: "#131316")
+    static let chromeSelected = dynamic(light: "#FFFFFF", dark: "#18181C")
+    static let chromeInk = dynamic(light: "#1C1C1F", dark: "#F4F4F5")
+    static let chromeMuted = dynamic(light: "#4A4A51", dark: "#A6A6AF", hcLight: "#2E2E33", hcDark: "#D2D2D8")
+    static let chromeFaint = dynamic(light: "#6A6A72", dark: "#7C7C85", hcLight: "#4A4A51", hcDark: "#A6A6AF")
+    static let chromeField = dynamic(light: "#E2E2E6", dark: "#111114")
+    static let chromeFieldHi = dynamic(light: "#D8D8DD", dark: "#1A1A1E")
 
-    static func card(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#0B0B0C") : .white
-    }
-    static let cardFill = dynamic(light: "#FFFFFF", dark: "#0B0B0C")
-    /// Window ground behind the floating cards when the background is Solid.
-    static func ground(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#000000") : Color(hex: "#EDEEF0")
-    }
-    static func sidebar(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#0B0B0C").opacity(0.82) : Color(red: 0.95, green: 0.95, blue: 0.965, opacity: 0.90)
-    }
-    static func stroke(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.06)
-    }
-    static func field(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#141416") : Color.black.opacity(0.035)
-    }
-    static func bubbleIn(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#141416") : Color(hex: "#F2F2F5")
-    }
+    // Content.
+    static let ink = dynamic(light: "#1C1C1F", dark: "#F4F4F5")
+    // Secondary text stays at 4.5:1 or better on its surface; "Increase contrast" steps each up a level.
+    static let ink2 = dynamic(light: "#3C3C42", dark: "#BDBDC5", hcLight: "#1C1C1F", hcDark: "#E4E4E8")   // read rows, secondary labels
+    static let muted = dynamic(light: "#616168", dark: "#9A9AA3", hcLight: "#3C3C42", hcDark: "#C8C8CF")  // counts, snippets, meta
+    static let faint = dynamic(light: "#76767D", dark: "#7C7C85", hcLight: "#4E4E55", hcDark: "#A6A6AF")  // placeholders, read times
+    static let hairline = dynamic(light: "#ECECEF", dark: "#1D1D21", hcLight: "#C8C8CE", hcDark: "#3A3A40")
+    /// Thin light edge that outlines controls in dark mode (clear in light mode).
+    static let edge = dynamic(light: "#00000000", dark: "#FFFFFF12", hcLight: "#0000002E", hcDark: "#FFFFFF38")
+    static let fieldFill = dynamic(light: "#F6F6F8", dark: "#161619")
+    static let selectedRow = dynamic(light: "#F1F1F4", dark: "#1A1A1E")
+    static let tint = dynamic(light: "#F1F1F4", dark: "#1B1B1F")
+    static let tint2 = dynamic(light: "#E8E8EC", dark: "#222227")
+    static let pillFill = dynamic(light: "#FFFFFF", dark: "#00000000")
+    static let pillStroke = dynamic(light: "#E4E4E8", dark: "#FFFFFF12")
+    /// Raised surfaces on a card: file chips, segmented control.
+    static let raised = dynamic(light: "#FFFFFF", dark: "#1A1A1E")
+    static let composerFill = dynamic(light: "#F6F6F8", dark: "#0C0C0E")
+    static let composerStroke = dynamic(light: "#ECECEF", dark: "#FFFFFF12")
 
-    /// Graphite is the default: near-black in light mode, cobalt in dark mode (Inky).
+    static let cardFill = dynamic(light: "#FFFFFF", dark: "#111113")
+    static func stroke(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06) }
+    static func field(_ scheme: ColorScheme) -> Color { fieldFill }
+    static func bubbleIn(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color(hex: "#19191C") : Color(hex: "#F2F2F5") }
+
+    /// Graphite: near-black in light mode, a soft cobalt in dark mode.
     static let graphiteHex = "#2B2F38"
 
     static func accent(_ hex: String) -> Color {
-        hex == graphiteHex ? dynamic(light: "#2B2F38", dark: "#7FA6FF") : Color(hex: hex)
+        hex == graphiteHex ? dynamic(light: "#2B2F38", dark: "#6E8FD8") : Color(hex: hex)
     }
     /// Text/icon colour on top of a filled accent shape.
     static func onAccent(_ hex: String) -> Color {
-        .white
+        hex == "#FFD60A" ? Color(hex: "#1C1C1F") : .white
     }
-    /// Fill for primary buttons/bubbles. Graphite in dark mode is a cobalt button with white text.
-    static func accentFill(_ hex: String) -> Color {
-        hex == graphiteHex ? dynamic(light: "#2B2F38", dark: "#5B8CFF") : Color(hex: hex)
-    }
-    static func dynamic(light: String, dark: String) -> Color {
+    /// Fill for primary buttons.
+    static func accentFill(_ hex: String) -> Color { accent(hex) }
+    /// Your own chat bubbles: the accent, a little deeper in dark mode so white text sits well.
+    static func accentDeep(_ hex: String) -> Color { mix(accent(hex), light: (.black, 0), dark: (.black, 0.18)) }
+    /// Accent used as text on a soft accent wash: darker in light mode, lighter in dark mode.
+    static func accentText(_ hex: String) -> Color { mix(accent(hex), light: (.black, 0.15), dark: (.white, 0.28)) }
+
+    /// Light/dark pair, with optional stronger variants for System Settings → Accessibility → Increase contrast.
+    static func dynamic(light: String, dark: String, hcLight: String? = nil, hcDark: String? = nil) -> Color {
         let l = NSColor(Color(hex: light)), d = NSColor(Color(hex: dark))
-        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? d : l })
+        let hl = NSColor(Color(hex: hcLight ?? light)), hd = NSColor(Color(hex: hcDark ?? dark))
+        return Color(nsColor: NSColor(name: nil) { ap in
+            switch ap.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
+            case .darkAqua: return d
+            case .accessibilityHighContrastAqua: return hl
+            case .accessibilityHighContrastDarkAqua: return hd
+            default: return l
+            }
+        })
+    }
+    private static func mix(_ c: Color, light: (NSColor, CGFloat), dark: (NSColor, CGFloat)) -> Color {
+        let base = NSColor(c)
+        return Color(nsColor: NSColor(name: nil) { ap in
+            let isDark = ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            var resolved = base
+            ap.performAsCurrentDrawingAppearance { resolved = base.usingColorSpace(.sRGB) ?? base }
+            let (other, f) = isDark ? dark : light
+            return resolved.blended(withFraction: f, of: other) ?? resolved
+        })
     }
 
-    static let accentPalette = [graphiteHex, "#0A84FF", "#8E5CF5", "#E64AC0", "#FF375F", "#FF453A", "#FF9F0A", "#FFD60A", "#30D158", "#00C7BE", "#8E8E93"]
+    static func accentName(_ hex: String) -> String {
+        ["#0A84FF": "Blue", graphiteHex: "Graphite", "#8E5CF5": "Purple", "#E64AC0": "Pink", "#FF375F": "Rose", "#FF453A": "Red",
+         "#FF9F0A": "Orange", "#FFD60A": "Yellow", "#30D158": "Green", "#00C7BE": "Teal", "#8E8E93": "Grey"][hex] ?? "Custom"
+    }
+
+    static let accentPalette = ["#0A84FF", graphiteHex, "#8E5CF5", "#E64AC0", "#FF375F", "#FF453A", "#FF9F0A", "#FFD60A", "#30D158", "#00C7BE", "#8E8E93"]
 }
 
 private struct AccentKey: EnvironmentKey { static let defaultValue: Color = .blue }
 private struct OnAccentKey: EnvironmentKey { static let defaultValue: Color = .white }
 private struct AccentFillKey: EnvironmentKey { static let defaultValue: Color = .blue }
+private struct AccentTextKey: EnvironmentKey { static let defaultValue: Color = .blue }
+private struct AccentDeepKey: EnvironmentKey { static let defaultValue: Color = .blue }
 extension EnvironmentValues {
     var accent: Color {
         get { self[AccentKey.self] }
@@ -83,6 +107,14 @@ extension EnvironmentValues {
         get { self[AccentFillKey.self] }
         set { self[AccentFillKey.self] = newValue }
     }
+    var accentText: Color {
+        get { self[AccentTextKey.self] }
+        set { self[AccentTextKey.self] = newValue }
+    }
+    var accentDeep: Color {
+        get { self[AccentDeepKey.self] }
+        set { self[AccentDeepKey.self] = newValue }
+    }
     var onAccent: Color {
         get { self[OnAccentKey.self] }
         set { self[OnAccentKey.self] = newValue }
@@ -90,38 +122,67 @@ extension EnvironmentValues {
 }
 
 struct Card<Content: View>: View {
-    var sidebar = false
     @ViewBuilder var content: Content
     @Environment(\.colorScheme) private var scheme
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
         content
-            .background(sidebar ? Theme.sidebar(scheme) : Theme.card(scheme), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(scheme == .dark ? Theme.stroke(scheme) : .clear))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .shadow(color: Color(red: 0.11, green: 0.09, blue: 0.19).opacity(scheme == .dark ? 0.4 : 0.06), radius: 1, y: 1)
-            .shadow(color: Color(red: 0.11, green: 0.09, blue: 0.19).opacity(scheme == .dark ? 0.3 : 0.05), radius: 12, y: 8)
+            .background {
+                if scheme == .dark {
+                    // A faint lift at the top so cards read as surfaces, not holes.
+                    shape.fill(LinearGradient(colors: [Color(hex: "#141417"), Theme.cardFill], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.25)))
+                } else {
+                    shape.fill(Theme.cardFill)
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.06), lineWidth: 0.5))
+            .overlay(alignment: .top) {
+                if scheme == .dark { Rectangle().fill(Color.white.opacity(0.05)).frame(height: 1).padding(.horizontal, Theme.cardRadius) }
+            }
+            .shadow(color: .black.opacity(scheme == .dark ? 0.5 : 0.04), radius: 1, y: 1)
+            .shadow(color: .black.opacity(scheme == .dark ? 0.6 : 0.06), radius: scheme == .dark ? 24 : 12, y: scheme == .dark ? 12 : 6)
     }
 }
 
-/// Round icon button used in headers and the composer.
+/// Round icon button used in headers and the composer. Grey disc in light mode, outlined in dark.
 struct CircleIconButton: View {
     var systemImage: String
     var active = false
     var help: String = ""
+    var size: CGFloat = 28
     var action: () -> Void
+    var body: some View {
+        Button(action: action) { CircleIconLabel(systemImage: systemImage, active: active, size: size) }
+            .buttonStyle(.plain)
+            .help(help)
+            .accessibilityLabel(Self.spokenLabel(help))
+            .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    /// "Archive (E)" → "Archive": tooltips carry the shortcut, VoiceOver doesn't need it.
+    static func spokenLabel(_ help: String) -> String {
+        help.range(of: " (", options: .backwards).map { String(help[..<$0.lowerBound]) } ?? help
+    }
+}
+
+struct CircleIconLabel: View {
+    var systemImage: String
+    var active = false
+    var size: CGFloat = 28
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accent) private var accent
+    @Environment(\.accentText) private var accentText
+    @State private var hover = false
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(active ? accent : .primary.opacity(0.75))
-                .frame(width: 28, height: 28)
-                .background(active ? accent.opacity(0.15) : Theme.field(scheme), in: Circle())
-                .overlay(Circle().strokeBorder(Theme.stroke(scheme)))
-        }
-        .buttonStyle(.plain)
-        .help(help)
+        Image(systemName: systemImage)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(active ? accentText : Theme.ink2)
+            .frame(width: size, height: size)
+            .background(active ? accent.opacity(scheme == .dark ? 0.16 : 0.13) : hover ? Theme.tint2 : scheme == .dark ? .clear : Theme.fieldFill, in: Circle())
+            .overlay(Circle().strokeBorder(active ? .clear : Theme.edge))
+            .contentShape(Circle())
+            .onHover { hover = $0 }
     }
 }
 
@@ -136,7 +197,7 @@ struct VisualEffectBackground: NSViewRepresentable {
     }
     func updateNSView(_ v: NSVisualEffectView, context: Context) {
         switch mode {
-        case .solid: v.material = .windowBackground; v.alphaValue = 1
+        case .solid, .dither: v.material = .windowBackground; v.alphaValue = 1
         case .glass: v.material = .underWindowBackground; v.alphaValue = 1
         case .clear: v.material = .hudWindow; v.alphaValue = 0.55
         }
@@ -217,19 +278,5 @@ enum AccountPictures {
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
         try? png.write(to: url(id))
         cache[id] = NSImage(data: png)
-    }
-}
-
-/// Plain button with a soft hover fill (toolbar text buttons).
-struct HoverPlainStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { HoverPlainBody(configuration: configuration) }
-}
-private struct HoverPlainBody: View {
-    let configuration: ButtonStyleConfiguration
-    @State private var hover = false
-    var body: some View {
-        configuration.label
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hover || configuration.isPressed ? Theme.fieldFill : .clear))
-            .onHover { hover = $0 }
     }
 }

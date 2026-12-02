@@ -267,7 +267,10 @@ extension Color {
         var s = hex.trimmingCharacters(in: .whitespaces)
         if s.hasPrefix("#") { s.removeFirst() }
         let v = UInt64(s, radix: 16) ?? 0x4F7CFF
-        self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+        // RRGGBB, or RRGGBBAA with alpha.
+        let rgb = s.count == 8 ? v >> 8 : v
+        let alpha = s.count == 8 ? Double(v & 0xFF) / 255 : 1
+        self.init(.sRGB, red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255, opacity: alpha)
     }
     var hexString: String {
         let c = NSColor(self).usingColorSpace(.sRGB) ?? .systemBlue

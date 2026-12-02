@@ -177,7 +177,9 @@ extension MailStore {
 
     // MARK: unsubscribe
 
-    func unsubscribe(_ m: MessageRecord) async {
+    /// Returns whether a request went out (one-click POST, mailto sent, or the page opened in the browser).
+    @discardableResult
+    func unsubscribe(_ m: MessageRecord) async -> Bool {
         let header = m.listUnsubscribe
         let links = MIME.idList(header)
         let https = links.first { $0.lowercased().hasPrefix("https://") }
@@ -189,7 +191,7 @@ extension MailStore {
             req.httpBody = Data("List-Unsubscribe=One-Click".utf8)
             if let (_, resp) = try? await URLSession.shared.data(for: req), let h = resp as? HTTPURLResponse, (200..<300).contains(h.statusCode) {
                 showToast("Unsubscribed from \(m.from.display)")
-                return
+                return true
             }
         }
         if let mailto, let comps = URLComponents(string: mailto) {
@@ -199,12 +201,12 @@ extension MailStore {
             var d = OutgoingDraft(accountId: m.accountId)
             d.fromEmail = account(m.accountId)?.email ?? ""
             d.to = to; d.subject = subject; d.plain = body; d.html = HTMLText.fromPlain(body)
-            do { try await deliver(d); showToast("Unsubscribe request sent to \(m.from.display)") }
-            catch { showToast("Unsubscribe failed: \(error.localizedDescription)", isError: true) }
-            return
+            do { try await deliver(d); showToast("Unsubscribe request sent to \(m.from.display)"); return true }
+            catch { showToast("Unsubscribe failed: \(error.localizedDescription)", isError: true); return false }
         }
-        if let https, let url = URL(string: https) { NSWorkspace.shared.open(url); return }
+        if let https, let url = URL(string: https) { NSWorkspace.shared.open(url); return true }
         showToast("No unsubscribe option in this message", isError: true)
+        return false
     }
 
     // MARK: search

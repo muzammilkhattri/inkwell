@@ -47,6 +47,8 @@ struct AppSettings: Codable {
     var mutedThreads: [String] = []
     var rules: [Rule] = []
     var showBrandIcons: Bool = true
+    /// The "Good evening. You have…" strip above the inbox.
+    var showInboxSummary: Bool = true
     var notificationsEnabled: Bool = true
     var playSounds: Bool = true
     var hideOneTimeCodesFromAI: Bool = true
@@ -65,6 +67,8 @@ struct AppSettings: Codable {
     var syncDays: Int = 60
     var accentHex: String = Theme.graphiteHex
     var windowBackground: WindowBackground = .solid
+    /// Animate the Dither window background (it always pauses when Inkwell isn't in front).
+    var animateBackground: Bool = true
     var showAccountPictures: Bool = true
     // Storage clean-up (Settings → Storage)
     var storageMonths: Int = 6
@@ -74,7 +78,7 @@ struct AppSettings: Codable {
 }
 
 enum WindowBackground: String, Codable, CaseIterable, Identifiable {
-    case solid, glass, clear
+    case solid, dither, glass, clear
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
 }
@@ -119,9 +123,9 @@ extension KeyedDecodingContainer {
 extension AppSettings {
     enum CodingKeys: String, CodingKey {
         case accounts, appearance, undoSendSeconds, vimKeys, loadRemoteImages, allowedImageSenders, blockedSenders, mutedThreads, rules,
-             showBrandIcons, notificationsEnabled, playSounds, hideOneTimeCodesFromAI, signInPopup,
+             showBrandIcons, showInboxSummary, notificationsEnabled, playSounds, hideOneTimeCodesFromAI, signInPopup,
              aiProvider, aiModel, mcpEnabled, mcpAccounts, mcpRestricted, sendReadReceiptRequests, markReadOnOpen, openAtLogin, syncDays,
-             accentHex, windowBackground, showAccountPictures, storageMonths, storageEntireEmails, storageKeepImportant, storageAutoClean
+             accentHex, windowBackground, animateBackground, showAccountPictures, storageMonths, storageEntireEmails, storageKeepImportant, storageAutoClean
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -137,6 +141,7 @@ extension AppSettings {
         mutedThreads = c.value(.mutedThreads, d.mutedThreads)
         rules = c.value(.rules, d.rules)
         showBrandIcons = c.value(.showBrandIcons, d.showBrandIcons)
+        showInboxSummary = c.value(.showInboxSummary, d.showInboxSummary)
         notificationsEnabled = c.value(.notificationsEnabled, d.notificationsEnabled)
         playSounds = c.value(.playSounds, d.playSounds)
         hideOneTimeCodesFromAI = c.value(.hideOneTimeCodesFromAI, d.hideOneTimeCodesFromAI)
@@ -153,6 +158,7 @@ extension AppSettings {
         syncDays = c.value(.syncDays, d.syncDays)
         accentHex = c.value(.accentHex, d.accentHex)
         windowBackground = c.value(.windowBackground, d.windowBackground)
+        animateBackground = c.value(.animateBackground, d.animateBackground)
         showAccountPictures = c.value(.showAccountPictures, d.showAccountPictures)
         storageMonths = c.value(.storageMonths, d.storageMonths)
         storageEntireEmails = c.value(.storageEntireEmails, d.storageEntireEmails)

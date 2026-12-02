@@ -19,7 +19,9 @@ final class MailStore {
 
     var settings: AppSettings { didSet { SettingsStore.save(settings); settingsChanged(oldValue) } }
     var folders: [UUID: [MailFolder]] = [:]
-    var mailbox: Mailbox = .allInboxes { didSet { if oldValue != mailbox { keptInUnread = []; selection = []; reload(); syncCurrentFolderIfNeeded() } } }
+    var mailbox: Mailbox = .allInboxes { didSet { subscriptionsOpen = false; if oldValue != mailbox { keptInUnread = []; selection = []; reload(); syncCurrentFolderIfNeeded() } } }
+    /// The Subscriptions page replaces the list and conversation while open.
+    var subscriptionsOpen = false
     var tab: InboxTab = .all { didSet { keptInUnread = []; reload() } }
     var unreadOnly = false {
         didSet {
@@ -29,6 +31,9 @@ final class MailStore {
         }
     }
     var threads: [ThreadSummary] = []
+    /// Per-list facts the inbox UI needs (day headers, codes, summary counts), computed with the list
+    /// off the main thread so rows don't recompute them on every redraw.
+    var listMeta = ListMeta()
     var selection: Set<String> = [] {
         didSet {
             if !selection.isEmpty { focusedThread = nil }
@@ -373,6 +378,80 @@ final class MailStore {
         var flaggedCount: Int
         var unreadCounts: [UUID: Int]
         var tabUnread: [InboxTab: Int]
+        var meta: ListMeta
+    }
+
+    struct ListMeta: Sendable, Equatable {
+        /// Thread id → day header to draw above it (only for the first thread of each day group).
+        var groupStart: [String: String] = [:]
+        /// Thread id → id of the thread above it in the list.
+        var previous: [String: String] = [:]
+        /// Thread id → one-time code shown as a Copy chip.
+        var codes: [String: String] = [:]
+        var unread = 0
+        var recentCodes = 0
+        var firstRecentCode: String?
+        var invites = 0
+        var firstInvite: String?
+    }
+
+    nonisolated static func dayGroup(_ d: Date, now: Date = Date()) -> String {
+        let cal = Calendar.current
+        if cal.isDate(d, inSameDayAs: now) { return "Today" }
+        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(d, inSameDayAs: y) { return "Yesterday" }
+        if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: now)).day, days >= 0, days < 7 { return "Earlier this week" }
+        if cal.isDate(d, equalTo: now, toGranularity: .month) { return "Earlier this month" }
+        if cal.isDate(d, equalTo: now, toGranularity: .year) { return d.formatted(.dateTime.month(.wide)) }
+        return d.formatted(.dateTime.month(.wide).year())
+    }
+
+    nonisolated static func listMeta(_ list: [ThreadSummary], now: Date = Date()) -> ListMeta {
+        var m = ListMeta()
+        // Day boundaries once per list; Calendar calls per row would dominate a 10k-thread inbox.
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        let bounds: [(Double, String)] = [
+            (today.timeIntervalSince1970, "Today"),
+            ((cal.date(byAdding: .day, value: -1, to: today) ?? today).timeIntervalSince1970, "Yesterday"),
+            ((cal.date(byAdding: .day, value: -6, to: today) ?? today).timeIntervalSince1970, "Earlier this week"),
+        ]
+        let monthStart = (cal.dateInterval(of: .month, for: now)?.start ?? today).timeIntervalSince1970
+        let nowT = now.timeIntervalSince1970
+        var prevGroup = "", prevId: String?, prevDay = -1
+        for t in list {
+            let latest = t.latest
+            let ts = latest.date.timeIntervalSince1970
+            let g: String
+            if let b = bounds.first(where: { ts >= $0.0 }) { g = b.1 }
+            else if ts >= monthStart { g = "Earlier this month" }
+            else {
+                // Older mail: one header per calendar month; reuse the label while the month repeats.
+                let ym = cal.component(.year, from: latest.date) * 12 + cal.component(.month, from: latest.date)
+                g = ym == prevDay ? prevGroup : dayGroup(latest.date, now: now)
+                prevDay = ym
+            }
+            if g != prevGroup { m.groupStart[t.id] = g; prevGroup = g }
+            if let prevId { m.previous[t.id] = prevId }
+            prevId = t.id
+            if t.unread { m.unread += 1 }
+            let age = nowT - ts
+            // Codes expire within minutes; only recent mail is worth the regex.
+            if age < 7 * 86400, latest.category != .promos, let code = Classifier.oneTimeCode(subject: latest.subject, text: latest.snippet) {
+                m.codes[t.id] = code
+                if age < 86400 { m.recentCodes += 1; if m.firstRecentCode == nil { m.firstRecentCode = t.id } }
+            }
+            if age < 7 * 86400, !latest.isFromMe, isInvite(latest) {
+                m.invites += 1
+                if m.firstInvite == nil { m.firstInvite = t.id }
+            }
+        }
+        return m
+    }
+
+    /// Calendar invitations, judged from list data only (no body parsing).
+    nonisolated static func isInvite(_ m: MessageRecord) -> Bool {
+        let s = m.subject.lowercased()
+        return m.attachmentNames.lowercased().contains(".ics") || s.hasPrefix("invitation:") || s.hasPrefix("updated invitation") || s.hasPrefix("invitation from")
     }
 
     private var listQuery: ListQuery {
@@ -423,11 +502,17 @@ final class MailStore {
         flaggedCount = r.flaggedCount
         if unreadCounts != r.unreadCounts { unreadCounts = r.unreadCounts }
         if tabUnread != r.tabUnread { tabUnread = r.tabUnread }
+        if listMeta != r.meta { listMeta = r.meta }
         let total = r.unreadCounts.values.reduce(0, +)
         NSApp?.dockTile.badgeLabel = total > 0 ? "\(total)" : nil
         WidgetBridge.publish(store: self, inboxThreads: r.inboxThreads)
         // Skipping an identical list spares SwiftUI re-diffing thousands of rows (most syncs change nothing).
-        if threads != r.threads { threads = r.threads }
+        if threads != r.threads {
+            // Animate small changes (archive, new mail) so rows slide instead of jumping; big swaps
+            // (switching mailbox, first load) stay instant.
+            let small = !threads.isEmpty && abs(threads.count - r.threads.count) <= 12 && r.threads.count < 4000
+            if small { withAnimation(.snappy(duration: 0.25)) { threads = r.threads } } else { threads = r.threads }
+        }
         let ids = Set(r.threads.map(\.id))
         let kept = selection.filter { ids.contains($0) }
         if kept != selection { selection = kept }
@@ -488,7 +573,7 @@ final class MailStore {
         if q.unreadOnly { list = list.filter { $0.unread || q.keep.contains($0.id) } }
         let flagged = db.query("SELECT COUNT(DISTINCT account || thread_key) FROM messages WHERE flagged=1 AND account IN (\(ids))") { $0.int(0) }.first ?? 0
         return ListResult(threads: list, inboxThreads: inboxThreads, toReplyCount: replyThreads.count, snoozedCount: snoozed.count,
-                          flaggedCount: flagged, unreadCounts: unread, tabUnread: tu)
+                          flaggedCount: flagged, unreadCounts: unread, tabUnread: tu, meta: listMeta(list))
     }
 
     /// The inbox rows the list is built from: the newest 5,000 of *each* account (one busy

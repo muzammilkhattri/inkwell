@@ -21,6 +21,8 @@ struct InkwellApp: App {
                 .environment(\.accent, Theme.accent(store.settings.accentHex))
                 .environment(\.onAccent, Theme.onAccent(store.settings.accentHex))
                 .environment(\.accentFill, Theme.accentFill(store.settings.accentHex))
+                .environment(\.accentText, Theme.accentText(store.settings.accentHex))
+                .environment(\.accentDeep, Theme.accentDeep(store.settings.accentHex))
         }
         .defaultSize(width: 680, height: 600)
 
@@ -33,8 +35,13 @@ struct InkwellApp: App {
 struct AppCommands: Commands {
     var store: MailStore
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("sidebarHidden") private var sidebarHidden = false
 
     var body: some Commands {
+        CommandGroup(replacing: .sidebar) {
+            Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { withAnimation(.snappy) { sidebarHidden.toggle() } }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Message") { store.compose() }.keyboardShortcut("n")
             Button("Check for New Mail") { store.syncAll() }.keyboardShortcut("n", modifiers: [.command, .shift])
@@ -169,8 +176,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if ProcessInfo.processInfo.environment["INKWELL_SNAPSHOT_SET"] == "readme" {
                 // README images: the inbox, a sign-in code email, and the notch popups.
                 store.lastSynced = Date()
+                if ProcessInfo.processInfo.environment["INKWELL_SNAPSHOT_PAGE"] == "subscriptions" {
+                    store.subscriptionsOpen = true
+                    await wait(3); shot(prefix + "subscriptions")
+                    store.searchPresented = true; store.paletteQuery = "proofs"
+                    await wait(2); shot(prefix + "palette")
+                    NSApp.terminate(nil); return
+                }
                 await wait(3); shot(prefix + "inbox")
-                select { $0.latest.subject.contains("verification code") && $0.latest.from.name == "Google" }
+                if let pick = ProcessInfo.processInfo.environment["INKWELL_SNAPSHOT_SELECT"] {
+                    select { $0.latest.subject.localizedCaseInsensitiveContains(pick) }
+                } else {
+                    select { $0.latest.subject.contains("verification code") && $0.latest.from.name == "Google" }
+                }
                 await wait(3); shot(prefix + "code-email")
                 CodePopup.debugRenderHero(code: true, to: path + "-" + prefix + "popup-code.png")
                 CodePopup.debugRenderHero(code: false, to: path + "-" + prefix + "popup-link.png")

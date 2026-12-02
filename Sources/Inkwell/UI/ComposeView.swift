@@ -96,6 +96,8 @@ struct RichTextEditor: NSViewRepresentable {
         tv.typingAttributes = [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.textColor]
         tv.drawsBackground = false
         scroll.drawsBackground = false
+        scroll.scrollerStyle = .overlay
+        scroll.autohidesScrollers = true
         tv.delegate = context.coordinator
         tv.textStorage?.setAttributedString(text)
         tv.registerForDraggedTypes([.fileURL])
@@ -135,7 +137,7 @@ struct RecipientField: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
+            Text(label).font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 56, alignment: .trailing)
             TextField("", text: $text)
                 .textFieldStyle(.plain)
                 .focused($focused)
@@ -208,14 +210,22 @@ struct ComposeView: View {
     /// doesn't trigger yet another upload.
     @State private var serverSaved: OutgoingDraft?
     private let editor = EditorController()
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accent) private var accent
+    @Environment(\.accentText) private var accentText
+    @Environment(\.accentFill) private var accentFill
+    @Environment(\.onAccent) private var onAccent
+
+    private var hairline: some View { Rectangle().fill(Theme.hairline).frame(height: 1) }
+    private var canSend: Bool { !(draft.to.trimmingCharacters(in: .whitespaces).isEmpty && draft.cc.isEmpty && draft.bcc.isEmpty) }
 
     var body: some View {
         VStack(spacing: 0) {
             fields
-            Divider()
+            hairline
             if let by = draft.draftedBy {
                 HStack {
-                    Label("Drafted by \(by)", systemImage: "sparkles").font(.caption).foregroundStyle(.purple)
+                    Label("Drafted by \(by)", systemImage: "sparkles").font(.system(size: 11.5, weight: .medium)).foregroundStyle(accentText)
                     Spacer()
                 }
                 .padding(.horizontal, 14).padding(.top, 6)
@@ -227,18 +237,19 @@ struct ComposeView: View {
                 DisclosureGroup(isExpanded: $showQuoted) {
                     ScrollView { Text(draft.quotedPlain).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
                         .frame(maxHeight: 160)
-                } label: { Text("Quoted text").font(.caption).foregroundStyle(.secondary) }
+                } label: { Text("Quoted text").font(.system(size: 11.5)).foregroundStyle(Theme.muted) }
                 .padding(.horizontal, 14).padding(.bottom, 6)
             }
             if !draft.attachments.isEmpty { attachmentRow }
             if let aiError { Text(aiError).font(.caption).foregroundStyle(.red).padding(.horizontal, 14) }
-            Divider()
+            hairline
             bottomBar
         }
+        .background(Theme.cardFill)
         .frame(minWidth: 560, minHeight: 460)
         .overlay {
             if dropTargeted {
-                RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8]))
+                RoundedRectangle(cornerRadius: 12).strokeBorder(accent, style: StrokeStyle(lineWidth: 2, dash: [8]))
                     .overlay(Label("Drop to attach", systemImage: "paperclip").font(.title3).padding().background(.regularMaterial, in: Capsule()))
                     .padding(6)
             }
@@ -267,9 +278,9 @@ struct ComposeView: View {
     // MARK: sections
 
     private var fields: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text("From").foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
+                Text("From").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 56, alignment: .trailing)
                 Picker("", selection: Binding(get: { "\(draft.accountId?.uuidString ?? "")|\(draft.fromEmail)" }, set: { v in
                     let parts = v.split(separator: "|", maxSplits: 1).map(String.init)
                     draft.accountId = UUID(uuidString: parts.first ?? ""); draft.fromEmail = parts.count > 1 ? parts[1] : ""
@@ -281,19 +292,26 @@ struct ComposeView: View {
                 }
                 .labelsHidden().pickerStyle(.menu).fixedSize()
                 Spacer()
-                Button(showCc ? "Hide Cc/Bcc" : "Cc/Bcc") { showCc.toggle() }.buttonStyle(.link).font(.caption)
+                Button(showCc ? "Hide Cc/Bcc" : "Cc/Bcc") { showCc.toggle() }
+                    .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(accentText)
             }
-            RecipientField(label: "To", text: $draft.to, db: store.db)
+            .padding(.vertical, 8)
+            hairline
+            RecipientField(label: "To", text: $draft.to, db: store.db).padding(.vertical, 9)
+            hairline
             if showCc || !draft.cc.isEmpty || !draft.bcc.isEmpty {
-                RecipientField(label: "Cc", text: $draft.cc, db: store.db)
-                RecipientField(label: "Bcc", text: $draft.bcc, db: store.db)
+                RecipientField(label: "Cc", text: $draft.cc, db: store.db).padding(.vertical, 9)
+                hairline
+                RecipientField(label: "Bcc", text: $draft.bcc, db: store.db).padding(.vertical, 9)
+                hairline
             }
             HStack(alignment: .firstTextBaseline) {
-                Text("Subject").foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
-                TextField("", text: $draft.subject).textFieldStyle(.plain).font(.body.weight(.medium))
+                Text("Subject").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 56, alignment: .trailing)
+                TextField("", text: $draft.subject).textFieldStyle(.plain).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
             }
+            .padding(.vertical, 10)
         }
-        .padding(14)
+        .padding(.horizontal, 16).padding(.top, 6)
     }
 
     private var formatBar: some View {
@@ -309,8 +327,7 @@ struct ComposeView: View {
                 Button { editor.resize(by: -2) } label: { Image(systemName: "textformat.size.smaller") }.help("Smaller")
                 Button { editor.resize(by: 2) } label: { Image(systemName: "textformat.size.larger") }.help("Larger")
             }
-            .buttonStyle(.borderless)
-            .frame(minWidth: 26)
+            .buttonStyle(FormatButtonStyle())
             Spacer()
             if AIService.isEnabled {
                 Menu {
@@ -321,9 +338,13 @@ struct ComposeView: View {
                         }
                     }
                 } label: {
-                    if rewriting { ProgressView().controlSize(.small) } else { Label("Rewrite", systemImage: "sparkles") }
+                    if rewriting { ProgressView().controlSize(.small) } else {
+                        Label("Rewrite", systemImage: "sparkles").font(.system(size: 12, weight: .medium)).foregroundStyle(accentText)
+                            .padding(.horizontal, 10).frame(height: 26)
+                            .background(accent.opacity(scheme == .dark ? 0.16 : 0.12), in: Capsule())
+                    }
                 }
-                .menuStyle(.borderlessButton).fixedSize()
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -335,11 +356,13 @@ struct ComposeView: View {
                 ForEach(draft.attachments, id: \.self) { u in
                     HStack(spacing: 4) {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().frame(width: 16, height: 16)
-                        Text(u.lastPathComponent).font(.caption).lineLimit(1)
-                        Button { draft.attachments.removeAll { $0 == u } } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary)
+                        Text(u.lastPathComponent).font(.system(size: 12)).foregroundStyle(Theme.ink2).lineLimit(1)
+                        Button { draft.attachments.removeAll { $0 == u } } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(Theme.faint)
+                            .accessibilityLabel("Remove \(u.lastPathComponent)")
                     }
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.quaternary, in: Capsule())
+                    .background(Theme.tint, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.edge))
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 6)
@@ -347,8 +370,8 @@ struct ComposeView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 10) {
-            Button { pickFiles() } label: { Image(systemName: "paperclip") }.buttonStyle(.borderless).help("Attach files")
+        HStack(spacing: 6) {
+            CircleIconButton(systemImage: "paperclip", help: "Attach files") { pickFiles() }
             Menu {
                 Picker("Remind me if no reply", selection: Binding(get: { draft.remindAfter ?? 0 }, set: { draft.remindAfter = $0 == 0 ? nil : $0 })) {
                     Text("Off").tag(TimeInterval(0))
@@ -361,24 +384,36 @@ struct ComposeView: View {
                 Divider()
                 Toggle("Request read receipt", isOn: $draft.requestReadReceipt)
             } label: {
-                Image(systemName: draft.remindAfter == nil ? "bell" : "bell.badge.fill")
+                CircleIconLabel(systemImage: draft.remindAfter == nil ? "bell" : "bell.badge.fill", active: draft.remindAfter != nil)
             }
-            .menuStyle(.borderlessButton).fixedSize().help("Remind me if no reply")
-            Button(role: .destructive) { discard() } label: { Image(systemName: "trash") }.buttonStyle(.borderless).help("Discard draft")
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Remind me if no reply")
+            .accessibilityLabel("Remind me if no reply")
+            CircleIconButton(systemImage: "trash", help: "Discard draft") { discard() }
             Spacer()
-            if let at = draft.sendAt { Text("Sends \(at.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary) }
+            if let at = draft.sendAt { Text("Sends \(at.formatted(date: .abbreviated, time: .shortened))").font(.system(size: 11.5)).foregroundStyle(Theme.muted) }
             Menu {
                 ForEach([SnoozeChoice.laterToday, .thisEvening, .tomorrow, .nextWeek]) { c in
                     Button("\(c.label) — \(c.subtitle)") { draft.sendAt = c.date; send() }
                 }
                 Divider()
                 Button("Pick Date & Time…") { customSendAt = true }
-            } label: { Image(systemName: "clock") }
-            .menuStyle(.borderlessButton).fixedSize().help("Send later")
-            Button { send() } label: { Label("Send", systemImage: "paperplane.fill") }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(draft.to.trimmingCharacters(in: .whitespaces).isEmpty && draft.cc.isEmpty && draft.bcc.isEmpty)
+            } label: { CircleIconLabel(systemImage: "clock") }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Send later")
+            .accessibilityLabel("Send later")
+            Text("⌘↩").font(.system(size: 11)).foregroundStyle(Theme.faint).padding(.horizontal, 4)
+            Button { send() } label: {
+                HStack(spacing: 6) {
+                    Text("Send").font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold))
+                }
+                .foregroundStyle(onAccent)
+                .padding(.horizontal, 14).frame(height: 30)
+                .background(accentFill.opacity(canSend ? 1 : 0.4), in: Capsule())
+                .shadow(color: scheme == .dark && canSend ? accent.opacity(0.35) : .clear, radius: 6, y: 2)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(!canSend)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
@@ -525,6 +560,24 @@ struct ComposeView: View {
                 let out = try await AIService.rewrite(text, style: style, language: language)
                 body_ = NSAttributedString(string: out, attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.textColor])
             } catch { aiError = error.localizedDescription }
+        }
+    }
+}
+
+/// Formatting buttons: quiet icons with a soft hover disc.
+private struct FormatButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { FormatButton(configuration: configuration) }
+    private struct FormatButton: View {
+        let configuration: Configuration
+        @State private var hover = false
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(hover || configuration.isPressed ? Theme.ink : Theme.muted)
+                .frame(width: 28, height: 26)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hover || configuration.isPressed ? Theme.tint : .clear))
+                .contentShape(Rectangle())
+                .onHover { hover = $0 }
         }
     }
 }

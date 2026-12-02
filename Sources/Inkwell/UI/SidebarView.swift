@@ -1,18 +1,17 @@
 import SwiftUI
 
-/// Sidebar from the Graphite design: sits on the window ground, compose button on top,
-/// mailbox rows with a raised pill for the selection, accounts, and the "who's signed in" footer.
+/// Sidebar: sits straight on the window chrome under the toolbar. Mailboxes, accounts (with their
+/// folders on demand), unified folders, and a small status footer.
 struct SidebarView: View {
     @Bindable var store: MailStore
-    var collapse: () -> Void
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accent) private var accent
+    @Environment(\.accentText) private var accentText
     @Environment(\.onAccent) private var onAccent
-    @Environment(\.accentFill) private var accentFill
     @Environment(\.colorScheme) private var scheme
-    @State private var showSubscriptions = false
-    @State private var showSyncing = false
     @AppStorage("expandedAccounts") private var expandedRaw = ""
+    @AppStorage("sidebarAccountsOpen") private var accountsOpen = true
+    @AppStorage("sidebarFoldersOpen") private var foldersOpen = true
     private var expanded: Set<String> { Set(expandedRaw.split(separator: ",").map(String.init)) }
     private func toggle(_ id: UUID) {
         var e = expanded; let k = id.uuidString
@@ -21,71 +20,79 @@ struct SidebarView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Color.clear.frame(height: 36)   // traffic lights sit here
-
-            Button { store.compose() } label: {
-                HStack {
-                    Text("New message").font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    Text("⌘N").font(.system(size: 11)).opacity(0.7)
-                }
-                .foregroundStyle(onAccent)
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(accentFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
+        VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    navRow(.allInboxes, "tray", "Inbox", count: store.unreadCounts.values.reduce(0, +))
-                    navRow(.toReply, "arrowshape.turn.up.left", "To reply", count: store.toReplyCount)
+                    navRow(.allInboxes, "tray", "All inboxes", count: store.unreadCounts.values.reduce(0, +), highlight: true)
+                    navRow(.toReply, "arrowshape.turn.up.left", "To Reply", count: store.toReplyCount)
                     navRow(.flagged, "flag", "Flagged", count: store.flaggedCount)
                     navRow(.snoozed, "clock", "Snoozed", count: store.snoozedCount)
-                    navRow(.allRole(.sent), "paperplane", "Sent")
-                    navRow(.scheduled, "calendar.badge.clock", "Scheduled")
+                    navRow(.scheduled, "paperplane", "Scheduled")
                     subscriptionsRow
 
-                    Text("ACCOUNTS")
-                        .font(.system(size: 11, weight: .semibold)).tracking(0.66)
-                        .foregroundStyle(Theme.faint)
-                        .padding(.horizontal, 10).padding(.top, 22).padding(.bottom, 6)
-                    ForEach(store.accounts) { acct in
-                        accountRow(acct)
-                        if expanded.contains(acct.id.uuidString) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                ForEach(folderTree(acct)) { n in
-                                    folderRow(acct, n)
+                    section("Accounts", open: $accountsOpen) {
+                        Button { openSettings() } label: {
+                            Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.chromeFaint)
+                                .frame(width: 18, height: 18).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).help("Add account").accessibilityLabel("Add account")
+                    }
+                    if accountsOpen {
+                        ForEach(store.accounts) { acct in
+                            accountRow(acct)
+                            if expanded.contains(acct.id.uuidString) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    ForEach(folderTree(acct)) { n in folderRow(acct, n) }
                                 }
+                                .padding(.leading, 20)
                             }
-                            .padding(.leading, 18)
+                        }
+                        if store.accounts.isEmpty {
+                            Button { openSettings() } label: {
+                                Label("Add account", systemImage: "plus").font(.system(size: 13)).foregroundStyle(Theme.chromeMuted)
+                                    .padding(.horizontal, 10).padding(.vertical, 7).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    Button { openSettings() } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "plus").font(.system(size: 9, weight: .bold)).frame(width: 8)
-                            Text("Add account").font(.system(size: 13))
-                            Spacer()
-                        }
-                        .foregroundStyle(Theme.faint)
-                        .padding(.horizontal, 10).padding(.vertical, 7)
-                        .contentShape(Rectangle())
+
+                    section("Folders", open: $foldersOpen) { EmptyView() }
+                    if foldersOpen {
+                        navRow(.allRole(.archive), "archivebox", "Archive")
+                        navRow(.allRole(.sent), "paperplane", "Sent")
+                        navRow(.allRole(.spam), "exclamationmark.octagon", "Spam")
+                        navRow(.allRole(.trash), "trash", "Trash")
                     }
-                    .buttonStyle(.plain)
                 }
-                .padding(.top, 12)
+                .padding(.top, 4)
             }
             .scrollIndicators(.never)
 
             footer
         }
-        .padding(.horizontal, 10).padding(.bottom, 12)
+        .padding(.leading, 10).padding(.bottom, 10)
+    }
+
+    private func section<Trailing: View>(_ title: String, open: Binding<Bool>, @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 4) {
+            Button { withAnimation(.snappy) { open.wrappedValue.toggle() } } label: {
+                HStack(spacing: 4) {
+                    Text(title).font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                        .rotationEffect(.degrees(open.wrappedValue ? 0 : -90))
+                }
+                .foregroundStyle(Theme.chromeFaint).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            trailing()
+        }
+        .padding(.horizontal, 10).padding(.top, 20).padding(.bottom, 6)
     }
 
     // MARK: rows
 
-    private func isSelected(_ m: Mailbox) -> Bool { store.mailbox == m }
+    private func isSelected(_ m: Mailbox) -> Bool { store.mailbox == m && !store.subscriptionsOpen }
 
     private func isInAccount(_ id: UUID) -> Bool {
         switch store.mailbox {
@@ -95,79 +102,98 @@ struct SidebarView: View {
         }
     }
 
-    @ViewBuilder private func pill(_ selected: Bool) -> some View {
+    @ViewBuilder private func pill(_ selected: Bool, hovered: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
         if selected {
-            shape.fill(Theme.raised).shadow(color: .black.opacity(scheme == .dark ? 0 : 0.08), radius: 1, y: 1)
+            shape.fill(Theme.chromeSelected)
+                .overlay(shape.strokeBorder(scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.04), lineWidth: 0.5))
+                .shadow(color: .black.opacity(scheme == .dark ? 0.5 : 0.08), radius: 1, y: 1)
         } else {
-            shape.fill(.clear)
+            shape.fill(hovered ? Theme.chromeHover : .clear)
         }
     }
 
-    private func navRow(_ m: Mailbox, _ icon: String, _ title: String, count: Int = 0) -> some View {
+    private func navRow(_ m: Mailbox, _ icon: String, _ title: String, count: Int = 0, highlight: Bool = false) -> some View {
         let sel = isSelected(m)
-        return HStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 13, weight: .regular))
-                .foregroundStyle(sel ? Theme.ink : Theme.muted).frame(width: 16)
-            Text(title).font(.system(size: 13, weight: sel ? .semibold : .regular)).foregroundStyle(Theme.ink)
-            Spacer(minLength: 4)
-            if count > 0 {
-                Text("\(count)").font(.system(size: 12, weight: sel ? .semibold : .regular)).monospacedDigit()
-                    .foregroundStyle(sel ? accent : Theme.muted)
+        return SidebarRow(selected: sel, pill: { pill(sel, hovered: $0) }) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 13))
+                    .foregroundStyle(sel ? accent : Theme.chromeMuted).frame(width: 16)
+                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(sel ? Theme.chromeInk : Theme.chromeMuted).lineLimit(1)
+                Spacer(minLength: 4)
+                if count > 0 {
+                    if highlight {
+                        Text("\(count)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(scheme == .dark ? accentText : onAccent)
+                            .padding(.horizontal, 7).padding(.vertical, 1)
+                            .background(scheme == .dark ? accent.opacity(0.16) : accent, in: Capsule())
+                    } else {
+                        Text("\(count)").font(.system(size: 11.5)).monospacedDigit()
+                            .foregroundStyle(sel ? Theme.chromeInk : Theme.chromeFaint)
+                    }
+                }
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(pill(sel))
-        .contentShape(Rectangle())
         .onTapGesture { store.mailbox = m }
         .dropDestination(for: String.self) { ids, _ in handleDrop(ids, onto: m); return true }
     }
 
     private var subscriptionsRow: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "newspaper").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 16)
-            Text("Subscriptions").font(.system(size: 13)).foregroundStyle(Theme.ink)
-            Spacer()
+        let sel = store.subscriptionsOpen
+        return SidebarRow(selected: sel, pill: { pill(sel, hovered: $0) }) {
+            HStack(spacing: 10) {
+                Image(systemName: "newspaper").font(.system(size: 13)).foregroundStyle(sel ? accent : Theme.chromeMuted).frame(width: 16)
+                Text("Subscriptions").font(.system(size: 13, weight: .medium)).foregroundStyle(sel ? Theme.chromeInk : Theme.chromeMuted)
+                Spacer()
+            }
         }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .contentShape(Rectangle())
-        .onTapGesture { showSubscriptions = true }
-        .popover(isPresented: $showSubscriptions, arrowEdge: .trailing) {
-            SubscriptionsSettings(store: store).frame(width: 460, height: 480)
-        }
+        .onTapGesture { withAnimation(.snappy(duration: 0.2)) { store.subscriptionsOpen = true } }
+        .accessibilityAddTraits(sel ? [.isSelected, .isButton] : .isButton)
     }
 
     private func accountRow(_ acct: Account) -> some View {
         let m = Mailbox.accountInbox(acct.id)
         let sel = isSelected(m)
-        return HStack(spacing: 10) {
-            ZStack {
-                if store.accountErrors[acct.id] != nil {
-                    Image(systemName: "exclamationmark.circle.fill").font(.system(size: 9)).foregroundStyle(.orange)
-                } else {
-                    Circle().fill(acct.color).frame(width: 8, height: 8)
+        return SidebarRow(selected: sel, pill: { pill(sel, hovered: $0) }) {
+            HStack(spacing: 10) {
+                ZStack(alignment: .bottomTrailing) {
+                    if store.settings.showAccountPictures, let img = AccountPictures.image(acct.id) {
+                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
+                            .frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    } else {
+                        Text(String(acct.label.prefix(1)).uppercased())
+                            .font(.system(size: 10.5, weight: .bold)).foregroundStyle(sel ? Theme.chromeInk : Theme.chromeMuted)
+                            .frame(width: 20, height: 20)
+                            .background(scheme == .dark ? Color.clear : Theme.chromeFieldHi, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(scheme == .dark ? Color.white.opacity(0.1) : .clear))
+                    }
+                    if store.accountErrors[acct.id] != nil {
+                        Image(systemName: "exclamationmark.circle.fill").font(.system(size: 8)).foregroundStyle(.orange)
+                            .background(Circle().fill(Theme.chrome)).offset(x: 3, y: 3)
+                    }
                 }
+                .help(store.accountErrors[acct.id] ?? acct.email)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(acct.label).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.chromeInk).lineLimit(1)
+                    Text(acct.email).font(.system(size: 10.5)).foregroundStyle(Theme.chromeFaint).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 4)
+                if let n = store.unreadCounts[acct.id], n > 0 {
+                    Text("\(n)").font(.system(size: 11.5)).monospacedDigit().foregroundStyle(sel ? Theme.chromeInk : Theme.chromeFaint)
+                }
+                Button { toggle(acct.id) } label: {
+                    Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Theme.chromeFaint)
+                        .rotationEffect(.degrees(expanded.contains(acct.id.uuidString) ? 90 : 0))
+                        .frame(width: 14, height: 16).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help(expanded.contains(acct.id.uuidString) ? "Hide folders" : "Show folders")
+                .accessibilityLabel(expanded.contains(acct.id.uuidString) ? "Hide \(acct.label) folders" : "Show \(acct.label) folders")
             }
-            .frame(width: 16)
-            .help(store.accountErrors[acct.id] ?? acct.email)
-            Text(acct.label).font(.system(size: 13, weight: sel ? .semibold : .regular)).foregroundStyle(Theme.ink).lineLimit(1)
-            Spacer(minLength: 4)
-            if let n = store.unreadCounts[acct.id], n > 0 {
-                Text("\(n)").font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.muted)
-            }
-            Button { toggle(acct.id) } label: {
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.faint)
-                    .rotationEffect(.degrees(expanded.contains(acct.id.uuidString) ? 90 : 0))
-                    .frame(width: 16, height: 16).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help(expanded.contains(acct.id.uuidString) ? "Hide folders" : "Show folders")
+            .padding(.vertical, -2)
         }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(pill(sel))
-        .contentShape(Rectangle())
         .onTapGesture { store.mailbox = m }
         .draggable("acct:" + acct.id.uuidString) {
-            HStack(spacing: 8) { Circle().fill(acct.color).frame(width: 8, height: 8); Text(acct.label).font(.system(size: 13)) }
+            Text(acct.label).font(.system(size: 13))
                 .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.cardFill, in: RoundedRectangle(cornerRadius: 8))
         }
         .dropDestination(for: String.self) { ids, _ in
@@ -190,14 +216,14 @@ struct SidebarView: View {
     private func folderRow(_ acct: Account, _ n: FolderNode) -> some View {
         let m = Mailbox.folder(accountId: acct.id, path: n.folder.path)
         let sel = isSelected(m)
-        return HStack(spacing: 8) {
-            Image(systemName: icon(n.folder.role)).font(.system(size: 11)).foregroundStyle(Theme.muted).frame(width: 14)
-            Text(MUTF7.decode(n.folder.displayName)).font(.system(size: 12.5, weight: sel ? .semibold : .regular)).foregroundStyle(Theme.ink).lineLimit(1)
-            Spacer()
+        return SidebarRow(selected: sel, vertical: 5, pill: { pill(sel, hovered: $0) }) {
+            HStack(spacing: 8) {
+                Image(systemName: icon(n.folder.role)).font(.system(size: 11)).foregroundStyle(sel ? accent : Theme.chromeFaint).frame(width: 14)
+                Text(MUTF7.decode(n.folder.displayName)).font(.system(size: 12.5)).foregroundStyle(sel ? Theme.chromeInk : Theme.chromeMuted).lineLimit(1)
+                Spacer()
+            }
+            .padding(.leading, CGFloat(n.depth) * 12)
         }
-        .padding(.leading, 10 + CGFloat(n.depth) * 12).padding(.trailing, 10).padding(.vertical, 5)
-        .background(pill(sel))
-        .contentShape(Rectangle())
         .onTapGesture { store.mailbox = m }
         .dropDestination(for: String.self) { ids, _ in handleDrop(ids, onto: m); return true }
     }
@@ -205,43 +231,17 @@ struct SidebarView: View {
     // MARK: footer
 
     private var footer: some View {
-        let first = store.accounts.first
-        let name = first.map { $0.displayName.isEmpty ? $0.label : $0.displayName } ?? "No account"
-        let initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
-        return HStack(spacing: 10) {
-            Text(initials.isEmpty ? "?" : initials).font(.system(size: 11, weight: .semibold)).foregroundStyle(onAccent)
-                .frame(width: 26, height: 26).background(accentFill, in: Circle())
-            VStack(alignment: .leading, spacing: 0) {
-                Text(name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                    Text(status(at: ctx.date)).font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1)
-                }
+        HStack(spacing: 8) {
+            Button { openSettings() } label: {
+                Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.chromeFaint)
+                    .frame(width: 26, height: 22).contentShape(Rectangle())
             }
-            Spacer(minLength: 4)
-            Button(action: collapse) {
-                Image(systemName: "sidebar.left").font(.system(size: 12)).foregroundStyle(Theme.muted)
-                    .frame(width: 24, height: 24).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help("Hide sidebar")
+            .buttonStyle(.plain).help("Settings (⌘,)").accessibilityLabel("Settings")
+            Spacer()
+            Text(store.accounts.count == 1 ? "1 account" : "\(store.accounts.count) accounts")
+                .font(.system(size: 11)).foregroundStyle(Theme.chromeFaint)
         }
-        .padding(10)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-        // Most syncs (new-mail pushes, the 60 s refresh) finish in well under a second; only say
-        // "Syncing…" for ones that take a while, so the footer doesn't flicker on every check.
-        .task(id: store.syncing.isEmpty) {
-            if store.syncing.isEmpty { showSyncing = false; return }
-            try? await Task.sleep(for: .seconds(1.5))
-            if !Task.isCancelled && !store.syncing.isEmpty { showSyncing = true }
-        }
-    }
-
-    private func status(at now: Date) -> String {
-        if showSyncing { return "Syncing…" }
-        if !store.accountErrors.isEmpty { return "Can't reach \(store.accountErrors.count == 1 ? "server" : "servers")" }
-        if store.accounts.isEmpty { return "Add an account to start" }
-        guard let last = store.lastSynced else { return store.syncing.isEmpty ? "Not synced yet" : "Syncing…" }
-        let mins = Int(now.timeIntervalSince(last) / 60)
-        return mins < 1 ? "Updated just now" : mins < 60 ? "Updated \(mins) min ago" : "Updated \(last.formatted(date: .omitted, time: .shortened))"
+        .padding(.horizontal, 6).padding(.top, 6)
     }
 
     // MARK: folders
@@ -295,5 +295,21 @@ struct SidebarView: View {
             default: break
             }
         }
+    }
+}
+
+/// A sidebar row with a hover / selection pill behind it.
+private struct SidebarRow<Content: View, Pill: View>: View {
+    var selected: Bool
+    var vertical: CGFloat = 7
+    @ViewBuilder var pill: (Bool) -> Pill
+    @ViewBuilder var content: Content
+    @State private var hover = false
+    var body: some View {
+        content
+            .padding(.horizontal, 10).padding(.vertical, vertical)
+            .background(pill(hover))
+            .contentShape(Rectangle())
+            .onHover { hover = $0 }
     }
 }

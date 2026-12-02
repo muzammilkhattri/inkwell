@@ -162,9 +162,6 @@ enum SelfTest {
         var shallow = Data("Content-Type: text/plain\r\n\r\nhello\r\n".utf8)
         for _ in 0..<3 { shallow = Data("Content-Type: message/rfc822\r\n\r\n".utf8) + shallow }
         check("MIME: shallow forwarded email still yields its text (\(MIME.parse(shallow).text.debugDescription))", MIME.parse(shallow).text.trimmingCharacters(in: .whitespacesAndNewlines) == "hello")
-        // S09: avatar colour index for any address, including extreme code points.
-        let odd = ["", "a@b.c", String(repeating: "\u{10FFFF}", count: 500) + "@x", String(repeating: "zz", count: 4000)]
-        check("Avatar colour index always in range", odd.allSatisfy { (0..<8).contains(AvatarView.pastelIndex($0)) })
         // S04: attachment names can't leave the folder they're saved to.
         let safeDir = FileManager.default.temporaryDirectory.appendingPathComponent("safefile-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: safeDir, withIntermediateDirectories: true)

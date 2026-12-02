@@ -185,7 +185,8 @@ private enum PopupPalette {
     static let primary = Color(red: 0.96, green: 0.96, blue: 0.97)       // #F5F5F7
     static let secondary = Color(red: 0.557, green: 0.557, blue: 0.576)  // #8E8E93
     static let success = Color(red: 0.19, green: 0.82, blue: 0.345)      // #30D158
-    static let link = Color(red: 0.04, green: 0.518, blue: 1)            // #0A84FF
+    /// The user's accent; the popup forces dark appearance, so Graphite resolves to its cobalt.
+    @MainActor static var link: Color { Theme.accent(MailStore.shared.settings.accentHex) }
 }
 
 private struct CodePopupView: View {
@@ -276,7 +277,7 @@ private struct PopupCard: View {
                         Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(PopupPalette.secondary)
                             .frame(width: 34, height: 30).background(PopupPalette.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).accessibilityLabel("Dismiss")
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }

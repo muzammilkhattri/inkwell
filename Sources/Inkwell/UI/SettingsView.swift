@@ -24,6 +24,62 @@ struct SettingsView: View {
 
 // MARK: General
 
+/// A miniature Inkwell window: sidebar, one unread row and a reply, in the chosen accent.
+struct AccentPreview: View {
+    var hex: String
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let accent = Theme.accent(hex)
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Image(systemName: "tray").font(.system(size: 8)).foregroundStyle(accent)
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.chromeInk.opacity(0.7)).frame(width: 30, height: 4)
+                    Spacer(minLength: 0)
+                    Capsule().fill(scheme == .dark ? accent.opacity(0.16) : accent).frame(width: 12, height: 8)
+                }
+                .padding(4).background(Theme.chromeSelected, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.chromeMuted.opacity(0.45)).frame(width: 38, height: 4).padding(.leading, 17)
+                }
+                Spacer()
+            }
+            .frame(width: 70).padding(.top, 6)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Circle().fill(accent).frame(width: 4, height: 4)
+                    Circle().fill(Theme.tint2).frame(width: 12, height: 12)
+                    VStack(alignment: .leading, spacing: 3) {
+                        RoundedRectangle(cornerRadius: 2).fill(Theme.ink).frame(width: 46, height: 4)
+                        RoundedRectangle(cornerRadius: 2).fill(Theme.muted.opacity(0.6)).frame(width: 60, height: 3)
+                    }
+                    Spacer(minLength: 0)
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.accentText(hex)).frame(width: 12, height: 3)
+                }
+                .padding(5).background(Theme.selectedRow, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                Spacer(minLength: 0)
+                HStack {
+                    Spacer()
+                    BubbleShape(mine: true).fill(Theme.accentDeep(hex)).frame(width: 64, height: 16)
+                }
+                HStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.faint.opacity(0.6)).frame(width: 34, height: 3)
+                    Spacer()
+                    Circle().fill(accent).frame(width: 12, height: 12)
+                        .overlay(Image(systemName: "arrow.up").font(.system(size: 6, weight: .bold)).foregroundStyle(Theme.onAccent(hex)))
+                }
+                .padding(5).background(Theme.composerFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            .padding(7)
+            .background(Theme.cardFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding([.vertical, .trailing], 6)
+        }
+        .frame(width: 230, height: 120)
+        .background(Theme.chrome, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+    }
+}
+
 struct GeneralSettings: View {
     @Bindable var store: MailStore
     var body: some View {
@@ -39,25 +95,43 @@ struct GeneralSettings: View {
                 LabeledContent {
                     HStack(spacing: 7) {
                         ForEach(Theme.accentPalette, id: \.self) { hex in
-                            Button { store.settings.accentHex = hex } label: {
-                                Circle().fill(Color(hex: hex)).frame(width: 18, height: 18)
-                                    .overlay(Circle().strokeBorder(.white, lineWidth: store.settings.accentHex == hex ? 2.5 : 0).padding(2))
-                                    .overlay(Circle().strokeBorder(Color(hex: hex).opacity(0.6), lineWidth: store.settings.accentHex == hex ? 1.5 : 0))
-                            }.buttonStyle(.plain)
+                            let on = store.settings.accentHex == hex
+                            Button { withAnimation(.snappy) { store.settings.accentHex = hex } } label: {
+                                Circle().fill(Theme.accent(hex)).frame(width: 18, height: 18)
+                                    .overlay(Circle().strokeBorder(.white, lineWidth: on ? 2.5 : 0).padding(2))
+                                    .overlay(Circle().strokeBorder(Theme.accent(hex).opacity(0.6), lineWidth: on ? 1.5 : 0))
+                            }
+                            .buttonStyle(.plain).help(Theme.accentName(hex))
+                            .accessibilityLabel(Theme.accentName(hex)).accessibilityAddTraits(on ? .isSelected : [])
                         }
                     }
                 } label: {
-                    VStack(alignment: .leading) { Text("Accent color"); Text("Buttons, selection and unread marks.").font(.caption).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading) { Text("Accent color"); Text("Unread marks, selection, Send and your own messages.").font(.caption).foregroundStyle(.secondary) }
                 }
+                HStack(spacing: 12) {
+                    AccentPreview(hex: store.settings.accentHex).environment(\.colorScheme, .light)
+                    AccentPreview(hex: store.settings.accentHex).environment(\.colorScheme, .dark)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Preview of the \(Theme.accentName(store.settings.accentHex)) accent in light and dark mode")
                 LabeledContent {
                     Picker("", selection: $store.settings.windowBackground) {
                         ForEach(WindowBackground.allCases) { Text($0.label).tag($0) }
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 } label: {
-                    VStack(alignment: .leading) { Text("Window background"); Text("Glass lets your desktop show through.").font(.caption).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading) { Text("Window background"); Text("Dither drifts in your accent colour; Glass lets your desktop show through.").font(.caption).foregroundStyle(.secondary) }
+                }
+                if store.settings.windowBackground == .dither {
+                    Toggle(isOn: $store.settings.animateBackground) {
+                        VStack(alignment: .leading) { Text("Animate background"); Text("Pauses when Inkwell isn't in front, with Reduce Motion, or in Low Power Mode.").font(.caption).foregroundStyle(.secondary) }
+                    }
                 }
                 Toggle(isOn: $store.settings.showAccountPictures) {
                     VStack(alignment: .leading) { Text("Show account pictures"); Text("Each account wears its owner's photo or logo.").font(.caption).foregroundStyle(.secondary) }
+                }
+                Toggle(isOn: $store.settings.showInboxSummary) {
+                    VStack(alignment: .leading) { Text("Show inbox summary"); Text("“You have 1 to reply, 1 sign-in code…” above the inbox.").font(.caption).foregroundStyle(.secondary) }
                 }
             }
             Picker("Undo Send", selection: $store.settings.undoSendSeconds) {
@@ -390,7 +464,12 @@ struct SubscriptionsSettings: View {
                     Spacer()
                     Text("\(s.count)").monospacedDigit().foregroundStyle(.secondary)
                     if s.hasUnsub {
-                        Button("Unsubscribe") { if let m = store.db.message(id: s.latestId) { Task { await store.unsubscribe(m); load() } } }
+                        Button("Unsubscribe") {
+                            // The newest email that actually carries an unsubscribe header.
+                            if let m = store.db.messages(where: "lower(from_email) = ? AND list_unsub <> ''", [s.email.lowercased()], limit: 1).first {
+                                Task { await store.unsubscribe(m); load() }
+                            }
+                        }
                     }
                     Button("Block") { Task { await store.blockSender(s.email); load() } }
                 }
@@ -526,7 +605,7 @@ struct ShortcutsSettings: View {
         ("⌘K", "Search & commands"), ("⌘N / C", "New message"), ("R / ⌘R", "Reply"), ("A / ⇧⌘R", "Reply all"), ("F / ⇧⌘F", "Forward"),
         ("E", "Archive"), ("# / ⌘⌫", "Move to Trash"), ("U / ⇧⌘U", "Toggle read"), ("S / ⇧⌘L", "Flag"), ("H", "Snooze until tomorrow"),
         ("M", "Mute"), ("J / ↓", "Next conversation"), ("K / ↑", "Previous conversation"), ("/", "Search"), ("⌘↩", "Send"),
-        ("⌘Z", "Undo send / archive / move"), ("⇧⌘I", "Load images"), ("⇧⌘N", "Check for new mail"), ("⌘1…⌘6", "Mailboxes"),
+        ("⌘Z", "Undo send / archive / move"), ("⇧⌘I", "Load images"), ("⇧⌘N", "Check for new mail"), ("⌘1…⌘6", "Mailboxes"), ("⌃⌘S", "Show / hide sidebar"), ("⇧⌘C", "Copy sign-in code"),
     ]
     var body: some View {
         Form {
