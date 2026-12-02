@@ -436,7 +436,8 @@ final class MailStore {
             if t.unread { m.unread += 1 }
             let age = nowT - ts
             // Codes expire within minutes; only recent mail is worth the regex.
-            if age < 7 * 86400, latest.category != .promos, let code = Classifier.oneTimeCode(subject: latest.subject, text: latest.snippet) {
+            if age < 7 * 86400, latest.category != .promos, !Classifier.isConversation(subject: latest.subject, inReplyTo: latest.inReplyTo, headers: []),
+               let code = Classifier.oneTimeCode(subject: latest.subject, text: latest.snippet) {
                 m.codes[t.id] = code
                 if age < 86400 { m.recentCodes += 1; if m.firstRecentCode == nil { m.firstRecentCode = t.id } }
             }

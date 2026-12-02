@@ -112,6 +112,10 @@ enum Classifier {
         "zip", "postal", "post", "area", "country", "dialing", "source", "qr", "error", "status", "tracking", "order", "booking", "reference", "ref",
         "product", "sort", "swift", "bank", "branch", "tax", "dress", "bar", "color", "colour", "html", "css", "sample", "example", "offer", "sale"]
     private static let httpsLink = try! NSRegularExpression(pattern: #"https://[^\s"'<>]+"#)
+    /// A sign-in token as its own query parameter. Not `email_token=` / `utm_…`: GitHub and others
+    /// put tracking tokens on every link in their notifications.
+    private static let tokenParam = try! NSRegularExpression(pattern: #"[?&;](?:token|auth_token|login_token|magic_token|signin_token|access_token|otp|code)="#)
+    private static let replyPrefix = try! NSRegularExpression(pattern: #"(?i)^\s*(?:re|fwd?|aw|wg|sv|vs|tr|rv|antw)\s*(?:\[\d+\])?\s*:"#)
 
     /// Only numbers sitting right next to a sign-in phrase count ("code is 482913", "482913 is your
     /// code", a code alone on its line under "Your verification code"). A bare 6-digit number
@@ -193,7 +197,8 @@ enum Classifier {
             // Click trackers wrap the real address; judge the decoded whole.
             let l = (HTMLText.decodeEntities(c).removingPercentEncoding ?? c).lowercased()
             if ["unsubscribe", "optout", "opt-out", "preferences", "list-manage", "manage-subscription", "view-in-browser", "webversion"].contains(where: { l.contains($0) }) { return false }
-            return ["login", "signin", "sign-in", "sign_in", "magic", "verify", "/auth", "auth?", "token=", "confirm"].contains { l.contains($0) }
+            if tokenParam.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) != nil { return true }
+            return ["login", "signin", "sign-in", "sign_in", "magic", "verify", "/auth", "auth?", "confirm"].contains { l.contains($0) }
         }
         return hit.flatMap { URL(string: HTMLText.decodeEntities($0)) }
     }
@@ -203,8 +208,19 @@ enum Classifier {
         case link(URL)
     }
 
+    /// Replies, forwards, and discussion / notification mail (mailing lists, GitHub, GitLab, Jira…).
+    /// Sign-in codes and links come in fresh, one-off emails, so these are never treated as one, however
+    /// often they say "sign in" (a PR titled "Fix sign-in", a thread about logging in).
+    static func isConversation(subject: String, inReplyTo: String, headers: [(String, String)]) -> Bool {
+        if !inReplyTo.trimmingCharacters(in: .whitespaces).isEmpty { return true }
+        if replyPrefix.firstMatch(in: subject, range: NSRange(subject.startIndex..., in: subject)) != nil { return true }
+        let discussion: Set<String> = ["list-id", "list-post", "x-github-reason", "x-gitlab-project", "x-jira-fingerprint", "x-linear-team"]
+        return headers.contains { discussion.contains($0.0.lowercased()) }
+    }
+
     /// A code wins over a link: code emails often also contain a "sign in" button.
-    static func signIn(subject: String, html: String, text: String, bulk: Bool = false) -> SignIn? {
+    static func signIn(subject: String, html: String, text: String, bulk: Bool = false, conversation: Bool = false) -> SignIn? {
+        if conversation { return nil }
         if let c = oneTimeCode(subject: subject, text: text) { return .code(c) }
         if let l = magicLink(subject: subject, html: html, text: text, bulk: bulk) { return .link(l) }
         return nil

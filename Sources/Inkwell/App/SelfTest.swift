@@ -128,6 +128,19 @@ enum SelfTest {
         check("Unsubscribe link never a sign-in link", Classifier.magicLink(subject: "Sign in to Acme", html: #"<a href="https://acme.example/unsubscribe?token=abc">x</a>"#, text: "") == nil)
         let magic = Classifier.magicLink(subject: "Your sign-in link for Acme", html: #"<a href="https://acme.example/unsubscribe?token=u">Unsub</a><a href="https://acme.example/auth/magic?token=t">Sign in</a>"#, text: "Click to sign in.", bulk: true)
         check("Real magic link found (\(magic?.absoluteString ?? "none"))", magic?.absoluteString == "https://acme.example/auth/magic?token=t")
+        // GitHub notifications about a PR titled "…sign-in…": every link carries a tracking `email_token=`.
+        let ghSubject = "[acme/dashboard] Business owners can set a sign-in password (PR #63)"
+        let ghHTML = #"<a href="https://github.com/acme/dashboard/pull/63?email_source=notifications&amp;email_token=ABCD1234">View it on GitHub</a>"#
+        let ghHeaders = [("List-ID", "acme/dashboard <dashboard.acme.github.com>"), ("X-GitHub-Reason", "author")]
+        check("Tracking email_token is not a sign-in link", Classifier.magicLink(subject: ghSubject, html: ghHTML, text: "Sign in with a password.", bulk: true) == nil)
+        check("GitHub PR about sign-in is not a sign-in email",
+              Classifier.signIn(subject: ghSubject, html: ghHTML, text: "Business owners can sign in with a password.", bulk: true,
+                                conversation: Classifier.isConversation(subject: ghSubject, inReplyTo: "", headers: ghHeaders)) == nil)
+        check("Reply in a thread is never a sign-in email",
+              Classifier.signIn(subject: "Re: Sign in to Acme", html: #"<a href="https://acme.example/auth/magic?token=t">x</a>"#, text: "",
+                                conversation: Classifier.isConversation(subject: "Re: Sign in to Acme", inReplyTo: "<a@b>", headers: [])) == nil)
+        check("Transactional sign-in mail is not a conversation",
+              !Classifier.isConversation(subject: "Your sign-in link for Acme", inReplyTo: "", headers: [("List-Unsubscribe", "<https://acme.example/u>")]))
         check("Promo category", Classifier.category(from: EmailAddress(name: "Shop", email: "news@shop.com"), subject: "50% off sale ends tonight", text: "", headers: [("List-Unsubscribe", "<mailto:u@shop.com>")]) == .promos)
         check("Update category", Classifier.category(from: EmailAddress(name: "Bank", email: "noreply@bank.com"), subject: "Your statement is ready", text: "", headers: []) == .updates)
         check("Brand impersonation", Classifier.phishingCheck(from: EmailAddress(name: "PayPal Support", email: "help@secure-pay.xyz"), headers: []) != nil)

@@ -265,7 +265,10 @@ struct ConversationView: View {
         let designed = p.map { !$0.html.isEmpty && Privacy.isDesignedCached($0.html) } ?? false
         let hasQuoted = p.map { HTMLText.stripQuoted($0.plainText).count < $0.plainText.trimmingCharacters(in: .whitespacesAndNewlines).count - 20 } ?? false
         let continuation = isContinuation(m)
-        let code = mine ? nil : p.flatMap { m.category == .promos ? nil : Classifier.oneTimeCode(subject: m.subject, text: $0.plainText) }
+        let code = mine ? nil : p.flatMap { p -> String? in
+            if m.category == .promos || Classifier.isConversation(subject: m.subject, inReplyTo: m.inReplyTo, headers: p.headers) { return nil }
+            return Classifier.oneTimeCode(subject: m.subject, text: p.plainText)
+        }
         HStack(alignment: .top, spacing: 10) {
             if !mine {
                 // One avatar per run of messages from the same sender.
